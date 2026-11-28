@@ -447,17 +447,17 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
         {isPrint && calibration.showTestGrid && (
           <div className="absolute inset-0 pointer-events-none z-30">
             {/* Corner alignment crosshairs at exact table outer boundary */}
-            <div className="absolute top-[21.5mm] left-[13.5mm] w-[188mm] h-[264mm] border border-dashed border-red-500/80" />
-            <div className="absolute top-[19mm] left-[13.5mm] text-[6pt] text-red-600 font-form-code">
+            <div className="absolute top-[23.2mm] left-[13.5mm] w-[188mm] h-[265.4mm] border border-dashed border-red-500/80" />
+            <div className="absolute top-[20.5mm] left-[13.5mm] text-[6pt] text-red-600 font-form-code">
               + 校正框線 (X:{calibration.offsetX}mm Y:{calibration.offsetY}mm SX:{calibration.scaleX}% SY:{calibration.scaleY}%)
             </div>
             {/* Column dividers */}
-            <div className="absolute top-[21.5mm] left-[76.2mm] h-[264mm] border-l border-dashed border-red-400/60" />
-            <div className="absolute top-[21.5mm] left-[138.8mm] h-[264mm] border-l border-dashed border-red-400/60" />
+            <div className="absolute top-[23.2mm] left-[75.7mm] h-[265.4mm] border-l border-dashed border-red-400/60" />
+            <div className="absolute top-[23.2mm] left-[139.3mm] h-[265.4mm] border-l border-dashed border-red-400/60" />
           </div>
         )}
 
-        {/* ================= HEADER AREA (0mm to 21.5mm) ================= */}
+        {/* ================= HEADER AREA (0mm to 23.2mm) ================= */}
         {/* Top-Left Billing Dates (Printed in BOTH overprint & full mode!) */}
         <div
           style={{
@@ -491,7 +491,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
         </div>
 
         {/* Top-Center Hospital Title (Pre-printed) */}
-        <div className="absolute top-[5.8mm] inset-x-0 flex flex-col items-center pointer-events-none preprinted-only">
+        <div className="absolute top-[6.2mm] inset-x-0 flex flex-col items-center pointer-events-none preprinted-only">
           <div className="font-form-serif text-[13pt] font-bold tracking-[0.22em] text-black leading-tight">
             衛生福利部臺南醫院
           </div>
@@ -501,7 +501,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
         </div>
 
         {/* Top-Right Bed Number + Patient Sticker Box */}
-        <div className="absolute top-[6mm] right-[8.5mm] w-[34mm] flex flex-col items-start">
+        <div className="absolute top-[6.5mm] right-[8.5mm] w-[34mm] flex flex-col items-start">
           <div className="flex items-baseline gap-1 w-full">
             <span className="font-form-serif text-[8.5pt] font-semibold text-black whitespace-nowrap preprinted-only">
               床號：
@@ -535,22 +535,22 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
         </div>
 
         {/* Left outer margin label `約束→` */}
-        <div className="absolute top-[23.8mm] left-[2.8mm] font-form-serif text-[8pt] font-bold text-black pointer-events-none preprinted-only">
+        <div className="absolute top-[25.5mm] left-[2.8mm] font-form-serif text-[8pt] font-bold text-black pointer-events-none preprinted-only">
           約束→
         </div>
 
-        {/* ================= MAIN 3-COLUMN TABLE (y = 21.5mm, h = 264mm, x = 13.5mm, w = 188mm) ================= */}
+        {/* ================= MAIN 3-COLUMN TABLE (y = 23.2mm, h = 265.4mm, x = 13.5mm, w = 188mm) ================= */}
         <div
           style={{
-            top: '21.5mm',
+            top: '23.2mm',
             left: '13.5mm',
             width: '188mm',
-            height: '264mm',
+            height: '265.4mm',
           }}
           className="absolute border-[1.2px] border-black preprinted-border flex items-stretch"
         >
-          {/* COLUMN 1 (Left) */}
-          <div className="w-[33.7%] h-full border-r-[1.2px] border-black preprinted-border flex flex-col">
+          {/* COLUMN 1 (Left — measured 33.08% of 188mm) */}
+          <div className="w-[33.08%] h-full border-r-[1.2px] border-black preprinted-border flex flex-col">
             {/* Top Restraint Box — exact height of top 3 rows of Col 2/3 (3/67 = 4.4776%) */}
             <div
               style={{ height: 'calc(100% * 3 / 67)' }}
@@ -620,20 +620,20 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
             </div>
           </div>
 
-          {/* COLUMN 2 (Middle — 67 rows) */}
-          <div className="w-[33.15%] h-full border-r-[1.2px] border-black preprinted-border flex flex-col">
+          {/* COLUMN 2 (Middle — 67 rows, measured 33.83% of 188mm) */}
+          <div className="w-[33.83%] h-full border-r-[1.2px] border-black preprinted-border flex flex-col">
             {renderColumnRows(COLUMN_2_ROWS, false)}
           </div>
 
-          {/* COLUMN 3 (Right — 67 rows) */}
-          <div className="w-[33.15%] h-full flex flex-col">
+          {/* COLUMN 3 (Right — 67 rows, measured 33.09% of 188mm) */}
+          <div className="w-[33.09%] h-full flex flex-col">
             {renderColumnRows(COLUMN_3_ROWS, false)}
           </div>
         </div>
 
-        {/* ================= FOOTER AREA (y = 286.5mm) ================= */}
+        {/* ================= FOOTER AREA (y = 289.2mm) ================= */}
         <div
-          style={{ top: '286.8mm', left: '13.5mm', width: '188mm' }}
+          style={{ top: '289.2mm', left: '13.5mm', width: '188mm' }}
           className="absolute flex items-center justify-between text-[7.5pt] font-form-serif text-black"
         >
           <span className="font-form-code tracking-tight preprinted-only">
