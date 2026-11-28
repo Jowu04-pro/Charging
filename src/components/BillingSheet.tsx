@@ -433,7 +433,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
       {/* Optional Reference Photo Overlay for Screen Verification */}
       {!isPrint && showPhotoOverlay && (
         <img
-          src="/assets/aistudio/image_b9d9407d.png"
+          src="./assets/aistudio/image_b9d9407d.png"
           alt="原醫院計價單掃描底圖對照"
           referrerPolicy="no-referrer"
           style={{ opacity: photoOverlayOpacity }}
