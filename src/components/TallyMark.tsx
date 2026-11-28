@@ -1,0 +1,159 @@
+import React from 'react';
+import { CellMark, InkColor } from '../types/billing';
+
+interface TallyMarkProps {
+  mark: CellMark;
+  inkColor: InkColor;
+  scale?: number;
+}
+
+const INK_HEX: Record<InkColor, string> = {
+  black: '#111827',
+  blue: '#1D4ED8',
+  red: '#DC2626',
+};
+
+/**
+ * Renders 1..5 strokes of a single Traditional Chinese 「正」 tally glyph.
+ * Stroke order:
+ * 1: top horizontal
+ * 2: center vertical
+ * 3: middle right horizontal
+ * 4: left vertical
+ * 5: bottom horizontal
+ */
+function SingleZhengGlyph({ strokes, color, size }: { strokes: number; color: string; size: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className="shrink-0"
+      aria-hidden="true"
+    >
+      {strokes >= 1 && (
+        <path
+          d="M 2.4 3.2 L 17.6 3.2"
+          stroke={color}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      )}
+      {strokes >= 2 && (
+        <path
+          d="M 10 3.2 L 10 16.8"
+          stroke={color}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      )}
+      {strokes >= 3 && (
+        <path
+          d="M 10 9.6 L 16.8 9.6"
+          stroke={color}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      )}
+      {strokes >= 4 && (
+        <path
+          d="M 4.6 8.2 L 4.6 16.8"
+          stroke={color}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      )}
+      {strokes >= 5 && (
+        <path
+          d="M 1.6 16.8 L 18.4 16.8"
+          stroke={color}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+export const TallyMark: React.FC<TallyMarkProps> = ({ mark, inkColor, scale = 1 }) => {
+  const color = INK_HEX[inkColor];
+
+  if (mark.type === 'check') {
+    const size = Math.round(13 * scale);
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 20 20"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="shrink-0"
+        aria-label="打勾"
+      >
+        <path
+          d="M 3.2 10.6 L 8.1 15.6 L 17.0 4.4"
+          stroke={color}
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+
+  if (mark.type === 'number') {
+    const text = String(mark.count);
+    const baseFontSize = text.length >= 3 ? 8.5 : text.length === 2 ? 10 : 11;
+    return (
+      <span
+        style={{
+          color,
+          fontSize: `${(baseFontSize * scale).toFixed(1)}px`,
+          lineHeight: 1,
+        }}
+        className="font-form-code font-semibold tracking-tight leading-none select-none"
+      >
+        {text}
+      </span>
+    );
+  }
+
+  // Tally mode ('tally'): split count into groups of 5 strokes
+  const count = Math.max(1, mark.count);
+
+  // If count > 15, display compact 正 + multiplier or number fallback so it never clips cell bounds
+  if (count > 15) {
+    return (
+      <span
+        style={{ color, fontSize: `${(9.5 * scale).toFixed(1)}px`, lineHeight: 1 }}
+        className="font-form-code font-semibold leading-none select-none"
+      >
+        {count}
+      </span>
+    );
+  }
+
+  const fullGroups = Math.floor(count / 5);
+  const remainder = count % 5;
+  const glyphs: number[] = [];
+  for (let i = 0; i < fullGroups; i++) {
+    glyphs.push(5);
+  }
+  if (remainder > 0) {
+    glyphs.push(remainder);
+  }
+
+  // Scale individual glyph size based on how many 正 glyphs share the ~5.7mm × 3.9mm cell
+  const baseSize = glyphs.length === 1 ? 12.5 : glyphs.length === 2 ? 9.5 : 7.2;
+  const glyphSize = Number((baseSize * scale).toFixed(1));
+
+  return (
+    <span className="inline-flex items-center justify-center gap-[0.5px] leading-none">
+      {glyphs.map((strokes, idx) => (
+        <SingleZhengGlyph key={idx} strokes={strokes} color={color} size={glyphSize} />
+      ))}
+    </span>
+  );
+};

@@ -1,0 +1,1163 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  Printer,
+  Undo2,
+  Plus,
+  Trash2,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  ZoomIn,
+  ZoomOut,
+  Eye,
+  Check,
+  Hash,
+  Eraser,
+  X,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from 'lucide-react';
+import {
+  ActiveTool,
+  BedRecord,
+  BillingCycleType,
+  CellMark,
+  DaySlot,
+  HistorySnapshot,
+  PageKey,
+  PageSheetData,
+  PrintCalibration,
+  PrintMode,
+  PrintPagesOption,
+} from './types/billing';
+import {
+  ALL_FORM_ROWS,
+  DEFAULT_CALIBRATION,
+  createEmptyPageData,
+  getCycleDateInfo,
+  parseIsoDate,
+  shiftBillingCycle,
+  snapDateToCycle,
+  switchCycleWithinWeek,
+} from './data/formCatalog';
+import { BillingSheet } from './components/BillingSheet';
+import { SummaryView } from './components/SummaryView';
+import { CalibrationPanel } from './components/CalibrationPanel';
+import { PrintModal } from './components/PrintModal';
+
+type AppTab = 'sheet' | 'summary' | 'calibration';
+
+const STORAGE_BEDS_KEY = 'tainan_med_billing_beds_v1';
+const STORAGE_CAL_KEY = 'tainan_med_billing_cal_v1';
+
+function createInitialBed(bedNumber = '501-1', refDate = new Date()): BedRecord {
+  const { cycleType, cycleStartDate } = snapDateToCycle(refDate);
+  return {
+    id: `bed-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    bedNumber,
+    patientNote: '',
+    cycleType,
+    cycleStartDate,
+    pages: {
+      page1: createEmptyPageData(),
+      page2: createEmptyPageData(),
+    },
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function loadBeds(): BedRecord[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_BEDS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return [createInitialBed('501-1')];
+}
+
+function loadCalibration(): PrintCalibration {
+  try {
+    const raw = localStorage.getItem(STORAGE_CAL_KEY);
+    if (raw) {
+      return { ...DEFAULT_CALIBRATION, ...JSON.parse(raw) };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return { ...DEFAULT_CALIBRATION };
+}
+
+function countMarksOnPage(page: PageSheetData): number {
+  return Object.keys(page.marks).length;
+}
+
+export default function App() {
+  const [beds, setBeds] = useState<BedRecord[]>(loadBeds);
+  const [activeBedId, setActiveBedId] = useState<string>(() => loadBeds()[0].id);
+  const [activeTab, setActiveTab] = useState<AppTab>('sheet');
+  const [activePage, setActivePage] = useState<PageKey>('page1');
+  const [activeTool, setActiveTool] = useState<ActiveTool>('tally');
+  const [calibration, setCalibration] = useState<PrintCalibration>(loadCalibration);
+
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [zoom, setZoom] = useState(1.0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showPhotoOverlay, setShowPhotoOverlay] = useState(false);
+  const [photoOverlayOpacity, setPhotoOverlayOpacity] = useState(0.28);
+
+  // Add bed inline form
+  const [newBedInput, setNewBedInput] = useState('');
+  const [newBedNote, setNewBedNote] = useState('');
+  const [confirmDeleteBedId, setConfirmDeleteBedId] = useState<string | null>(null);
+  const [confirmClearPage, setConfirmClearPage] = useState(false);
+
+  // Print state
+  const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [printMode, setPrintMode] = useState<PrintMode>('overprint');
+  const [printPages, setPrintPages] = useState<PrintPagesOption>('both');
+  const [printingTestGrid, setPrintingTestGrid] = useState(false);
+
+  // Undo stack (max 40 snapshots)
+  const [history, setHistory] = useState<HistorySnapshot[]>([]);
+
+  const activeBed = useMemo(() => {
+    return beds.find((b) => b.id === activeBedId) || beds[0];
+  }, [beds, activeBedId]);
+
+  const dateInfo = useMemo(() => {
+    return getCycleDateInfo(activeBed.cycleType, activeBed.cycleStartDate);
+  }, [activeBed.cycleType, activeBed.cycleStartDate]);
+
+  // Persist beds and calibration to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_BEDS_KEY, JSON.stringify(beds));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [beds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_CAL_KEY, JSON.stringify(calibration));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [calibration]);
+
+  // Clean up test grid flag after print dialog closes
+  useEffect(() => {
+    const handleAfterPrint = () => {
+      setPrintingTestGrid(false);
+    };
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => window.removeEventListener('afterprint', handleAfterPrint);
+  }, []);
+
+  const pushHistory = useCallback(
+    (bedId: string, pageKey: PageKey, pageData: PageSheetData) => {
+      setHistory((prev) => [
+        ...prev.slice(-39),
+        {
+          bedId,
+          pageKey,
+          pageData: JSON.parse(JSON.stringify(pageData)),
+        },
+      ]);
+    },
+    []
+  );
+
+  const handleUndo = useCallback(() => {
+    setHistory((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setBeds((currBeds) =>
+        currBeds.map((b) =>
+          b.id === last.bedId
+            ? {
+                ...b,
+                pages: {
+                  ...b.pages,
+                  [last.pageKey]: last.pageData,
+                },
+                updatedAt: new Date().toISOString(),
+              }
+            : b
+        )
+      );
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  // Keyboard shortcuts (1-4 tool selection, Ctrl+Z undo, Ctrl+P open print modal)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      const isEditingText = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !isEditingText) {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        setPrintModalOpen(true);
+        return;
+      }
+
+      if (!isEditingText && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === '1') setActiveTool('tally');
+        else if (e.key === '2') setActiveTool('check');
+        else if (e.key === '3') setActiveTool('number');
+        else if (e.key === '4') setActiveTool('erase');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleUndo]);
+
+  const updateActiveBed = useCallback(
+    (updater: (bed: BedRecord) => BedRecord) => {
+      setBeds((prev) =>
+        prev.map((b) =>
+          b.id === activeBed.id
+            ? { ...updater(b), updatedAt: new Date().toISOString() }
+            : b
+        )
+      );
+    },
+    [activeBed.id]
+  );
+
+  const setCellMark = useCallback(
+    (pageKey: PageKey, rowId: string, daySlot: DaySlot, mark: CellMark | null) => {
+      pushHistory(activeBed.id, pageKey, activeBed.pages[pageKey]);
+      updateActiveBed((bed) => {
+        const key = `${rowId}:${daySlot}`;
+        const nextMarks = { ...bed.pages[pageKey].marks };
+        if (mark === null || mark.count <= 0) {
+          delete nextMarks[key];
+        } else {
+          nextMarks[key] = mark;
+        }
+        return {
+          ...bed,
+          pages: {
+            ...bed.pages,
+            [pageKey]: {
+              ...bed.pages[pageKey],
+              marks: nextMarks,
+            },
+          },
+        };
+      });
+    },
+    [activeBed, pushHistory, updateActiveBed]
+  );
+
+  const handleCellClick = useCallback(
+    (rowId: string, daySlot: DaySlot) => {
+      const key = `${rowId}:${daySlot}`;
+      const existing = activeBed.pages[activePage].marks[key];
+
+      if (activeTool === 'erase') {
+        if (existing) setCellMark(activePage, rowId, daySlot, null);
+        return;
+      }
+
+      if (activeTool === 'check') {
+        if (existing && existing.type === 'check') {
+          setCellMark(activePage, rowId, daySlot, null);
+        } else {
+          setCellMark(activePage, rowId, daySlot, { type: 'check', count: 1 });
+        }
+        return;
+      }
+
+      if (activeTool === 'tally') {
+        if (existing && existing.type === 'tally') {
+          setCellMark(activePage, rowId, daySlot, {
+            type: 'tally',
+            count: Math.min(existing.count + 1, 999),
+          });
+        } else {
+          setCellMark(activePage, rowId, daySlot, { type: 'tally', count: 1 });
+        }
+      }
+    },
+    [activeBed, activePage, activeTool, setCellMark]
+  );
+
+  const handleCellContextMenu = useCallback(
+    (rowId: string, daySlot: DaySlot) => {
+      const key = `${rowId}:${daySlot}`;
+      const existing = activeBed.pages[activePage].marks[key];
+      if (!existing) return;
+
+      if (existing.type === 'check' || existing.count <= 1) {
+        setCellMark(activePage, rowId, daySlot, null);
+      } else {
+        setCellMark(activePage, rowId, daySlot, {
+          ...existing,
+          count: existing.count - 1,
+        });
+      }
+    },
+    [activeBed, activePage, setCellMark]
+  );
+
+  const handleUpdatePageMeta = useCallback(
+    (patch: Partial<PageSheetData>) => {
+      updateActiveBed((bed) => ({
+        ...bed,
+        pages: {
+          ...bed.pages,
+          [activePage]: {
+            ...bed.pages[activePage],
+            ...patch,
+          },
+        },
+      }));
+    },
+    [activePage, updateActiveBed]
+  );
+
+  const handleUpdateCustomLabel = useCallback(
+    (rowId: string, field: 'code' | 'name', value: string) => {
+      updateActiveBed((bed) => ({
+        ...bed,
+        pages: {
+          ...bed.pages,
+          [activePage]: {
+            ...bed.pages[activePage],
+            customLabels: {
+              ...bed.pages[activePage].customLabels,
+              [rowId]: {
+                ...bed.pages[activePage].customLabels[rowId],
+                [field]: value,
+              },
+            },
+          },
+        },
+      }));
+    },
+    [activePage, updateActiveBed]
+  );
+
+  // Cycle controls
+  const handleCycleTypeSwitch = (targetType: BillingCycleType) => {
+    const next = switchCycleWithinWeek(activeBed.cycleType, activeBed.cycleStartDate, targetType);
+    updateActiveBed((bed) => ({
+      ...bed,
+      cycleType: next.cycleType,
+      cycleStartDate: next.cycleStartDate,
+      pages: {
+        page1: { ...bed.pages.page1, customDateLabel: undefined },
+        page2: { ...bed.pages.page2, customDateLabel: undefined },
+      },
+    }));
+  };
+
+  const handleShiftCycle = (direction: 1 | -1) => {
+    const next = shiftBillingCycle(activeBed.cycleType, activeBed.cycleStartDate, direction);
+    updateActiveBed((bed) => ({
+      ...bed,
+      cycleType: next.cycleType,
+      cycleStartDate: next.cycleStartDate,
+      pages: {
+        page1: { ...bed.pages.page1, customDateLabel: undefined },
+        page2: { ...bed.pages.page2, customDateLabel: undefined },
+      },
+    }));
+  };
+
+  const handlePickAnyDate = (isoDate: string) => {
+    if (!isoDate) return;
+    const snapped = snapDateToCycle(parseIsoDate(isoDate));
+    updateActiveBed((bed) => ({
+      ...bed,
+      cycleType: snapped.cycleType,
+      cycleStartDate: snapped.cycleStartDate,
+      pages: {
+        page1: { ...bed.pages.page1, customDateLabel: undefined },
+        page2: { ...bed.pages.page2, customDateLabel: undefined },
+      },
+    }));
+  };
+
+  const handleAddBed = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newBedInput.trim();
+    if (!trimmed) return;
+    const created: BedRecord = {
+      id: `bed-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      bedNumber: trimmed,
+      patientNote: newBedNote.trim(),
+      cycleType: activeBed.cycleType,
+      cycleStartDate: activeBed.cycleStartDate,
+      pages: {
+        page1: createEmptyPageData(),
+        page2: createEmptyPageData(),
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    setBeds((prev) => [created, ...prev]);
+    setActiveBedId(created.id);
+    setNewBedInput('');
+    setNewBedNote('');
+  };
+
+  const handleDeleteBed = (id: string) => {
+    if (beds.length <= 1) {
+      // Reset single bed instead of deleting all
+      const fresh = createInitialBed('501-1');
+      setBeds([fresh]);
+      setActiveBedId(fresh.id);
+      setConfirmDeleteBedId(null);
+      return;
+    }
+    const nextBeds = beds.filter((b) => b.id !== id);
+    setBeds(nextBeds);
+    if (activeBedId === id) {
+      setActiveBedId(nextBeds[0].id);
+    }
+    setConfirmDeleteBedId(null);
+  };
+
+  const handleClearCurrentPage = () => {
+    pushHistory(activeBed.id, activePage, activeBed.pages[activePage]);
+    updateActiveBed((bed) => ({
+      ...bed,
+      pages: {
+        ...bed.pages,
+        [activePage]: createEmptyPageData(),
+      },
+    }));
+    setConfirmClearPage(false);
+  };
+
+  const handleClearEntireCycle = () => {
+    updateActiveBed((bed) => ({
+      ...bed,
+      pages: {
+        page1: createEmptyPageData(),
+        page2: createEmptyPageData(),
+      },
+    }));
+  };
+
+  const handleExecutePrint = () => {
+    setPrintModalOpen(false);
+    setPrintingTestGrid(false);
+    setTimeout(() => {
+      window.print();
+    }, 80);
+  };
+
+  const handlePrintTestPage = () => {
+    setPrintMode('overprint');
+    setPrintPages(activePage);
+    setPrintingTestGrid(true);
+    setTimeout(() => {
+      window.print();
+    }, 100);
+  };
+
+  // Search matches for quick jump
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return ALL_FORM_ROWS.filter(
+      (r) =>
+        r.kind === 'item' &&
+        !r.discontinued &&
+        ((r.name && r.name.toLowerCase().includes(q)) ||
+          (r.code && r.code.toLowerCase().includes(q)))
+    ).slice(0, 8);
+  }, [searchQuery]);
+
+  const scrollToRow = (rowId: string) => {
+    setActiveTab('sheet');
+    setTimeout(() => {
+      const el = document.querySelector(`[data-row-id="${rowId}"]`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 40);
+  };
+
+  const p1MarkCount = countMarksOnPage(activeBed.pages.page1);
+  const p2MarkCount = countMarksOnPage(activeBed.pages.page2);
+
+  const effectivePrintCalibration: PrintCalibration = printingTestGrid
+    ? { ...calibration, showTestGrid: true }
+    : calibration;
+
+  return (
+    <>
+      {/* ================= SCREEN APPLICATION (hidden when printing) ================= */}
+      <div className="min-h-screen flex flex-col bg-[#F4F6F8] text-slate-900 no-print">
+        {/* TOP BAR — Strictly 3 zones separated by gap-8 */}
+        <header className="h-14 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-8 sticky top-0 z-30">
+          {/* Zone 1: Brand Title */}
+          <div className="text-[15px] font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+            臺南醫院內科計價單
+          </div>
+
+          {/* Zone 2: Clean Text Nav Links */}
+          <nav className="flex items-center gap-7 h-full">
+            {(
+              [
+                { id: 'sheet', label: '表單點選' },
+                { id: 'summary', label: `計價彙總 (${p1MarkCount + p2MarkCount})` },
+                { id: 'calibration', label: '套印校正' },
+              ] as { id: AppTab; label: string }[]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`h-full inline-flex items-center text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                  activeTab === tab.id
+                    ? 'border-teal-700 text-teal-800'
+                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+
+          {/* Zone 3: Primary Action */}
+          <div className="shrink-0">
+            <button
+              type="button"
+              onClick={() => setPrintModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              列印計價單
+            </button>
+          </div>
+        </header>
+
+        {/* WORKSPACE BODY */}
+        <div className="flex-1 flex min-h-0">
+          {/* LEFT SIDEBAR (visible on sheet view, collapsible) */}
+          {activeTab === 'sheet' && sidebarOpen && (
+            <aside className="w-[276px] shrink-0 bg-white border-r border-slate-200 flex flex-col overflow-y-auto">
+              {/* 1. Billing Cycle & Double-Sided Page Control */}
+              <div className="p-4 border-b border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-900">計價週期與分頁</span>
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleShiftCycle(-1)}
+                      className="p-1 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors"
+                      title="上一個計價週期"
+                      aria-label="上一個計價週期"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleShiftCycle(1)}
+                      className="p-1 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors"
+                      title="下一個計價週期"
+                      aria-label="下一個計價週期"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Cycle Type Segmented Toggle */}
+                <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-md">
+                  <button
+                    type="button"
+                    onClick={() => handleCycleTypeSwitch('mon-thu')}
+                    className={`py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                      activeBed.cycleType === 'mon-thu'
+                        ? 'bg-white text-teal-800 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    週一～週四
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCycleTypeSwitch('fri-sun')}
+                    className={`py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                      activeBed.cycleType === 'fri-sun'
+                        ? 'bg-white text-teal-800 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    週五～週日
+                  </button>
+                </div>
+
+                {/* Date Picker to jump to any week */}
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-500 shrink-0">起始日期</span>
+                  <input
+                    type="date"
+                    value={activeBed.cycleStartDate}
+                    onChange={(e) => handlePickAnyDate(e.target.value)}
+                    aria-label="選擇週期日期"
+                    className="h-7 px-2 border border-slate-200 rounded font-form-code text-xs text-slate-800 focus:outline-none focus:border-teal-600"
+                  />
+                </div>
+
+                <div className="text-[11px] font-form-code text-slate-600 tabular-nums">
+                  {dateInfo.rangeLabel}
+                </div>
+
+                {/* Double-sided Page Buttons */}
+                <div className="space-y-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setActivePage('page1')}
+                    className={`w-full text-left px-3 py-2.5 rounded-md border transition-colors ${
+                      activePage === 'page1'
+                        ? 'border-teal-700 bg-teal-50/60'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-900">第 1 頁（正面）</span>
+                      <span className="text-[11px] font-form-code text-teal-800 font-semibold tabular-nums">
+                        {dateInfo.page1.label}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                      左格 {dateInfo.page1.day1} · 右格 {dateInfo.page1.day2} · 已記 {p1MarkCount} 格
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActivePage('page2')}
+                    className={`w-full text-left px-3 py-2.5 rounded-md border transition-colors ${
+                      activePage === 'page2'
+                        ? 'border-teal-700 bg-teal-50/60'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-900">第 2 頁（反面）</span>
+                      <span className="text-[11px] font-form-code text-teal-800 font-semibold tabular-nums">
+                        {dateInfo.page2.label}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                      {dateInfo.page2.hasDay2
+                        ? `左格 ${dateInfo.page2.day1} · 右格 ${dateInfo.page2.day2}`
+                        : `左格 ${dateInfo.page2.day1} · 週日僅計一天`}{' '}
+                      · 已記 {p2MarkCount} 格
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* 2. Quick Item Search */}
+              <div className="p-4 border-b border-slate-200 space-y-2">
+                <label htmlFor="item-search" className="block text-xs font-semibold text-slate-900">
+                  快速尋找項目／代碼
+                </label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="item-search"
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="輸入如 空針、抽痰、47013C"
+                    className="w-full h-8 pl-8 pr-7 text-xs border border-slate-200 rounded-md focus:outline-none focus:border-teal-600"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                      aria-label="清除搜尋"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {searchMatches.length > 0 && (
+                  <div className="border border-slate-200 rounded-md divide-y divide-slate-100 max-h-44 overflow-y-auto">
+                    {searchMatches.map((row) => (
+                      <button
+                        key={row.id}
+                        type="button"
+                        onClick={() => scrollToRow(row.id)}
+                        className="w-full text-left px-2.5 py-1.5 hover:bg-amber-50/80 transition-colors flex items-center justify-between gap-2"
+                      >
+                        <span className="text-xs text-slate-800 truncate">{row.name}</span>
+                        <span className="text-[10px] font-form-code text-slate-400 shrink-0">
+                          {row.code}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 3. Ward Bed List */}
+              <div className="p-4 flex-1 flex flex-col min-h-0">
+                <div className="flex items-center justify-between mb-2.5">
+                  <span className="text-xs font-semibold text-slate-900">
+                    床號紀錄清單（{beds.length}）
+                  </span>
+                </div>
+
+                {/* Add Bed Form */}
+                <form onSubmit={handleAddBed} className="space-y-1.5 mb-3">
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={newBedInput}
+                      onChange={(e) => setNewBedInput(e.target.value)}
+                      placeholder="輸入床號（如 502-2）"
+                      className="flex-1 h-8 px-2.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:border-teal-600"
+                    />
+                    <button
+                      type="submit"
+                      className="h-8 px-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-md text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      新增
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={newBedNote}
+                    onChange={(e) => setNewBedNote(e.target.value)}
+                    placeholder="選填備註（僅螢幕顯示，不印出）"
+                    className="w-full h-7 px-2.5 text-[11px] border border-slate-200 rounded-md focus:outline-none focus:border-teal-600"
+                  />
+                </form>
+
+                {/* Beds List */}
+                <div className="space-y-1 overflow-y-auto">
+                  {beds.map((bed) => {
+                    const info = getCycleDateInfo(bed.cycleType, bed.cycleStartDate);
+                    const totalCells =
+                      countMarksOnPage(bed.pages.page1) + countMarksOnPage(bed.pages.page2);
+                    const isSelected = bed.id === activeBed.id;
+                    const isDeleting = confirmDeleteBedId === bed.id;
+
+                    return (
+                      <div
+                        key={bed.id}
+                        className={`rounded-md border transition-colors ${
+                          isSelected
+                            ? 'border-teal-700 bg-teal-50/50'
+                            : 'border-slate-200/80 bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between px-2.5 py-2 gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveBedId(bed.id);
+                              setConfirmDeleteBedId(null);
+                            }}
+                            className="flex-1 text-left min-w-0"
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-form-code font-semibold text-slate-900">
+                                {bed.bedNumber || '未命名床號'}
+                              </span>
+                              {bed.patientNote && (
+                                <span className="text-[11px] text-slate-500 truncate">
+                                  · {bed.patientNote}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums truncate">
+                              {info.page1.day1}–{info.page2.day2 ?? info.page2.day1} · {totalCells} 格
+                            </div>
+                          </button>
+
+                          {isDeleting ? (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteBed(bed.id)}
+                                className="px-1.5 py-0.5 text-[11px] font-medium bg-red-600 text-white rounded hover:bg-red-700"
+                              >
+                                刪除
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteBedId(null)}
+                                className="px-1.5 py-0.5 text-[11px] text-slate-600 hover:text-slate-900"
+                              >
+                                取消
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteBedId(bed.id)}
+                              className="p-1 text-slate-400 hover:text-red-600 rounded transition-colors shrink-0"
+                              title="刪除此床紀錄"
+                              aria-label={`刪除床號 ${bed.bedNumber}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </aside>
+          )}
+
+          {/* MAIN VIEWPORT */}
+          <main className="flex-1 min-w-0 flex flex-col">
+            {activeTab === 'sheet' && (
+              <>
+                {/* Marking Toolbar */}
+                <div className="bg-white border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-3 sticky top-14 z-20">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setSidebarOpen((v) => !v)}
+                      className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors"
+                      title={sidebarOpen ? '收合側欄' : '展開側欄'}
+                      aria-label={sidebarOpen ? '收合側欄' : '展開側欄'}
+                    >
+                      {sidebarOpen ? (
+                        <PanelLeftClose className="w-4 h-4" />
+                      ) : (
+                        <PanelLeftOpen className="w-4 h-4" />
+                      )}
+                    </button>
+
+                    {/* Active Tool Selector */}
+                    <div
+                      className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-md"
+                      role="group"
+                      aria-label="計價標記工具"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActiveTool('tally')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                          activeTool === 'tally'
+                            ? 'bg-white text-teal-800 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <span className="font-form-serif font-bold text-sm leading-none">正</span>
+                        正字計次
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTool('check')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                          activeTool === 'check'
+                            ? 'bg-white text-teal-800 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        打勾
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTool('number')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                          activeTool === 'number'
+                            ? 'bg-white text-teal-800 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <Hash className="w-3.5 h-3.5" />
+                        數字輸入
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveTool('erase')}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                          activeTool === 'erase'
+                            ? 'bg-white text-red-700 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <Eraser className="w-3.5 h-3.5" />
+                        清除
+                      </button>
+                    </div>
+
+                    {/* Undo */}
+                    <button
+                      type="button"
+                      onClick={handleUndo}
+                      disabled={history.length === 0}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-40 transition-colors whitespace-nowrap"
+                      title="復原上一步 (Ctrl+Z)"
+                    >
+                      <Undo2 className="w-3.5 h-3.5" />
+                      復原
+                    </button>
+
+                    {/* Clear current page with inline confirmation */}
+                    {confirmClearPage ? (
+                      <div className="inline-flex items-center gap-1.5 text-xs bg-red-50 border border-red-200 px-2.5 py-1 rounded-md">
+                        <span className="text-red-800">清空本頁全部標記？</span>
+                        <button
+                          type="button"
+                          onClick={handleClearCurrentPage}
+                          className="font-semibold text-red-700 hover:underline"
+                        >
+                          確定
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmClearPage(false)}
+                          className="text-slate-500 hover:text-slate-800"
+                        >
+                          取消
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmClearPage(true)}
+                        disabled={countMarksOnPage(activeBed.pages[activePage]) === 0}
+                        className="px-2.5 py-1.5 text-xs text-slate-600 hover:text-red-700 disabled:opacity-40 transition-colors whitespace-nowrap"
+                      >
+                        清空本頁
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Right controls: Page indicator + Photo Overlay + Zoom */}
+                  <div className="flex items-center gap-3">
+                    <span className="hidden xl:inline text-[11px] text-slate-500 whitespace-nowrap">
+                      左鍵點選標記 · 右鍵減 1／清除 · 雙擊輸入數字
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowPhotoOverlay((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                        showPhotoOverlay
+                          ? 'bg-teal-700 text-white border-teal-700'
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      }`}
+                      title="疊合醫院原紙張掃描照片確認位置"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      原紙對照
+                    </button>
+
+                    <div className="inline-flex items-center border border-slate-200 rounded-md bg-white overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.1).toFixed(2))))}
+                        className="p-1.5 text-slate-600 hover:bg-slate-100 transition-colors"
+                        aria-label="縮小檢視"
+                      >
+                        <ZoomOut className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZoom(1.0)}
+                        className="px-2 text-xs font-form-code text-slate-700 tabular-nums hover:bg-slate-50"
+                        title="重設為 100%"
+                      >
+                        {Math.round(zoom * 100)}%
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZoom((z) => Math.min(1.4, Number((z + 0.1).toFixed(2))))}
+                        className="p-1.5 text-slate-600 hover:bg-slate-100 transition-colors"
+                        aria-label="放大檢視"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Page Context Strip + Scrollable A4 Sheet Desk */}
+                <div className="flex-1 overflow-auto p-6 flex flex-col items-center">
+                  {/* Clean unboxed page status line above sheet */}
+                  <div className="w-full max-w-[210mm] flex flex-wrap items-center justify-between gap-2 mb-3 text-xs text-slate-600">
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <span className="font-semibold text-slate-900">
+                        床號 {activeBed.bedNumber || '未填寫'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {activePage === 'page1' ? '第 1 頁（正面）' : '第 2 頁（反面）'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-form-code font-medium text-teal-800">
+                        {activePage === 'page1' ? dateInfo.page1.label : dateInfo.page2.label}
+                      </span>
+                      {activePage === 'page2' && !dateInfo.page2.hasDay2 && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="text-amber-700 font-medium">週日僅計左格一天</span>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActivePage(activePage === 'page1' ? 'page2' : 'page1')}
+                        className="text-teal-700 hover:text-teal-900 font-medium underline underline-offset-2 whitespace-nowrap"
+                      >
+                        切換至{activePage === 'page1' ? '第 2 頁（反面）' : '第 1 頁（正面）'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Scaled A4 Billing Sheet Container */}
+                  <div
+                    style={{
+                      width: `calc(210mm * ${zoom})`,
+                      height: `calc(297mm * ${zoom})`,
+                    }}
+                    className="relative shrink-0"
+                  >
+                    <div
+                      style={{
+                        transform: `scale(${zoom})`,
+                        transformOrigin: 'top left',
+                      }}
+                    >
+                      <BillingSheet
+                        bedNumber={activeBed.bedNumber}
+                        pageKey={activePage}
+                        pageData={activeBed.pages[activePage]}
+                        dateInfo={dateInfo}
+                        calibration={calibration}
+                        variant="screen"
+                        activeTool={activeTool}
+                        searchQuery={searchQuery}
+                        showPhotoOverlay={showPhotoOverlay}
+                        photoOverlayOpacity={photoOverlayOpacity}
+                        onCellClick={(rowId, daySlot) => handleCellClick(rowId, daySlot)}
+                        onCellContextMenu={(rowId, daySlot) => handleCellContextMenu(rowId, daySlot)}
+                        onSetCellMark={(rowId, daySlot, mark) =>
+                          setCellMark(activePage, rowId, daySlot, mark)
+                        }
+                        onUpdatePageMeta={handleUpdatePageMeta}
+                        onUpdateBedNumber={(val) =>
+                          updateActiveBed((bed) => ({ ...bed, bedNumber: val }))
+                        }
+                        onUpdateCustomLabel={handleUpdateCustomLabel}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {activeTab === 'summary' && (
+              <div className="flex-1 overflow-auto">
+                <SummaryView
+                  bed={activeBed}
+                  dateInfo={dateInfo}
+                  calibration={calibration}
+                  onSetCellMark={setCellMark}
+                  onJumpToSheet={(page) => {
+                    setActivePage(page);
+                    setActiveTab('sheet');
+                  }}
+                  onOpenPrint={() => setPrintModalOpen(true)}
+                  onClearBedCycle={handleClearEntireCycle}
+                />
+              </div>
+            )}
+
+            {activeTab === 'calibration' && (
+              <div className="flex-1 overflow-auto">
+                <CalibrationPanel
+                  bed={activeBed}
+                  activePage={activePage}
+                  dateInfo={dateInfo}
+                  calibration={calibration}
+                  showPhotoOverlay={showPhotoOverlay}
+                  photoOverlayOpacity={photoOverlayOpacity}
+                  onChangeCalibration={setCalibration}
+                  onTogglePhotoOverlay={setShowPhotoOverlay}
+                  onChangeOverlayOpacity={setPhotoOverlayOpacity}
+                  onPrintTestPage={handlePrintTestPage}
+                />
+              </div>
+            )}
+          </main>
+        </div>
+      </div>
+
+      {/* ================= PRINT OPTIONS MODAL ================= */}
+      <PrintModal
+        isOpen={printModalOpen}
+        bed={activeBed}
+        dateInfo={dateInfo}
+        calibration={calibration}
+        printMode={printMode}
+        printPages={printPages}
+        onChangePrintMode={setPrintMode}
+        onChangePrintPages={setPrintPages}
+        onExecutePrint={handleExecutePrint}
+        onClose={() => setPrintModalOpen(false)}
+        onGoCalibration={() => setActiveTab('calibration')}
+      />
+
+      {/* ================= DEDICATED 1:1 A4 PRINT OUTPUT CONTAINER ================= */}
+      <div className="print-only-container">
+        {(printPages === 'page1' || printPages === 'both') && (
+          <div className="print-page-break">
+            <BillingSheet
+              bedNumber={activeBed.bedNumber}
+              pageKey="page1"
+              pageData={activeBed.pages.page1}
+              dateInfo={dateInfo}
+              calibration={effectivePrintCalibration}
+              variant="print"
+              printMode={printMode}
+            />
+          </div>
+        )}
+        {(printPages === 'page2' || printPages === 'both') && (
+          <div className="print-page-break">
+            <BillingSheet
+              bedNumber={activeBed.bedNumber}
+              pageKey="page2"
+              pageData={activeBed.pages.page2}
+              dateInfo={dateInfo}
+              calibration={effectivePrintCalibration}
+              variant="print"
+              printMode={printMode}
+            />
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

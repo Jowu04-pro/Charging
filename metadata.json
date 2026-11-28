@@ -1,0 +1,6 @@
+{
+  "name": "內科病房計價單套印系統",
+  "description": "衛生福利部臺南醫院內科病房治療費用及衛材使用紀錄單電子點選與原紙張精準套印系統，支援正字、打勾與數字計價及週一至週四、週五至週日雙面分頁管理。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

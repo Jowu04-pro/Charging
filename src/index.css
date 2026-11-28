@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-feature-settings: "tnum";
+  }
+}
+
+.font-form-serif {
+  font-family: 'Noto Serif TC', 'PMingLiU', 'MingLiU', serif;
+}
+
+.font-form-code {
+  font-family: 'JetBrains Mono', 'Noto Sans TC', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Exact A4 physical sizing for the interactive sheet & print output */
+.a4-sheet {
+  width: 210mm;
+  height: 297mm;
+  box-sizing: border-box;
+  position: relative;
+  background: #ffffff;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* Overprint mode hides pre-printed form chrome while preserving exact geometry */
+.overprint-mode .preprinted-only {
+  visibility: hidden !important;
+}
+
+.overprint-mode .preprinted-border {
+  border-color: transparent !important;
+}
+
+.overprint-mode {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Print media rules: strictly render only the dedicated print container at exact A4 1:1 scale */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 210mm !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-container {
+    display: block !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .print-page-break {
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .print-page-break:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}
+
+@media screen {
+  .print-only-container {
+    display: none;
+  }
+}
