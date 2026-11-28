@@ -81,11 +81,27 @@ export const CalibrationPanel: React.FC<CalibrationPanelProps> = ({
             <div>
               <div className="flex items-center justify-between text-xs mb-1.5">
                 <label htmlFor="cal-x" className="text-slate-600">
-                  水平位移 X（負值往左、正值往右）
+                  水平位移 X（負往左、正往右）
                 </label>
-                <span className="font-form-code font-semibold text-slate-900 tabular-nums">
-                  {calibration.offsetX > 0 ? `+${calibration.offsetX.toFixed(1)}` : calibration.offsetX.toFixed(1)} mm
-                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => update({ offsetX: Number(Math.max(-12, calibration.offsetX - 0.5).toFixed(1)) })}
+                    className="px-1.5 py-0.5 text-[11px] font-form-code border border-slate-200 rounded hover:bg-slate-100"
+                  >
+                    −0.5
+                  </button>
+                  <span className="font-form-code font-semibold text-slate-900 tabular-nums min-w-[54px] text-center">
+                    {calibration.offsetX > 0 ? `+${calibration.offsetX.toFixed(1)}` : calibration.offsetX.toFixed(1)} mm
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => update({ offsetX: Number(Math.min(12, calibration.offsetX + 0.5).toFixed(1)) })}
+                    className="px-1.5 py-0.5 text-[11px] font-form-code border border-slate-200 rounded hover:bg-slate-100"
+                  >
+                    +0.5
+                  </button>
+                </div>
               </div>
               <input
                 id="cal-x"
@@ -102,11 +118,27 @@ export const CalibrationPanel: React.FC<CalibrationPanelProps> = ({
             <div>
               <div className="flex items-center justify-between text-xs mb-1.5">
                 <label htmlFor="cal-y" className="text-slate-600">
-                  垂直位移 Y（負值往上、正值往下）
+                  垂直位移 Y（負往上、正往下）
                 </label>
-                <span className="font-form-code font-semibold text-slate-900 tabular-nums">
-                  {calibration.offsetY > 0 ? `+${calibration.offsetY.toFixed(1)}` : calibration.offsetY.toFixed(1)} mm
-                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => update({ offsetY: Number(Math.max(-12, calibration.offsetY - 0.5).toFixed(1)) })}
+                    className="px-1.5 py-0.5 text-[11px] font-form-code border border-slate-200 rounded hover:bg-slate-100"
+                  >
+                    −0.5
+                  </button>
+                  <span className="font-form-code font-semibold text-slate-900 tabular-nums min-w-[54px] text-center">
+                    {calibration.offsetY > 0 ? `+${calibration.offsetY.toFixed(1)}` : calibration.offsetY.toFixed(1)} mm
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => update({ offsetY: Number(Math.min(12, calibration.offsetY + 0.5).toFixed(1)) })}
+                    className="px-1.5 py-0.5 text-[11px] font-form-code border border-slate-200 rounded hover:bg-slate-100"
+                  >
+                    +0.5
+                  </button>
+                </div>
               </div>
               <input
                 id="cal-y"

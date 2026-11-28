@@ -194,7 +194,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
 
   const displayDateLabel = pageData.customDateLabel ?? pageDates.label;
 
-  const renderColumnRows = (rows: FormRowDefinition[], isCol1: boolean) => {
+  const renderColumnRows = (rows: FormRowDefinition[], _isCol1: boolean) => {
     return rows.map((row) => {
       if (row.kind === 'header') {
         return (
@@ -203,8 +203,8 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
             className="flex items-stretch border-b border-black preprinted-border flex-1 min-h-0"
           >
             {/* 數量 Header */}
-            <div className="w-[12.2mm] shrink-0 border-r border-black preprinted-border flex flex-col items-center justify-center relative preprinted-only">
-              <span className="font-form-serif text-[7.5pt] font-semibold tracking-[0.2em] leading-none text-black">
+            <div className="w-[11.8mm] shrink-0 border-r border-black preprinted-border flex flex-col items-center justify-center relative preprinted-only">
+              <span className="font-form-serif text-[8.8pt] font-bold tracking-[0.12em] leading-none text-black">
                 數量
               </span>
               {!isPrint && (
@@ -217,14 +217,14 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
               )}
             </div>
             {/* 代碼 Header */}
-            <div className="w-[12.8mm] shrink-0 border-r border-black preprinted-border flex items-center justify-center preprinted-only">
-              <span className="font-form-serif text-[7.5pt] font-semibold tracking-[0.2em] leading-none text-black">
+            <div className="w-[12.6mm] shrink-0 border-r border-black preprinted-border flex items-center justify-center preprinted-only">
+              <span className="font-form-serif text-[8.8pt] font-bold tracking-[0.15em] leading-none text-black">
                 代碼
               </span>
             </div>
             {/* 項目 Header */}
             <div className="flex-1 flex items-center justify-center preprinted-only">
-              <span className="font-form-serif text-[7.5pt] font-semibold tracking-[1.2em] pl-[1.2em] leading-none text-black">
+              <span className="font-form-serif text-[8.8pt] font-bold tracking-[1.1em] pl-[1.1em] leading-none text-black">
                 項目
               </span>
             </div>
@@ -238,7 +238,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
             key={row.id}
             className="flex items-center justify-center border-b border-black preprinted-border flex-1 min-h-0 bg-neutral-100/60 print:bg-transparent preprinted-only"
           >
-            <span className="font-form-serif text-[7.6pt] font-semibold tracking-wider leading-none text-black whitespace-nowrap">
+            <span className="font-form-serif text-[8.8pt] font-bold tracking-wider leading-none text-black whitespace-nowrap">
               {row.name}
             </span>
           </div>
@@ -260,6 +260,23 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
 
       const hasAnyMark = Boolean(markDay1 || markDay2);
 
+      // Compute horizontal condensation for long codes / names (mimics Excel "Shrink to fit" in original form)
+      const codeScaleX =
+        effectiveCode.length >= 9 ? 0.72 : effectiveCode.length === 8 ? 0.8 : effectiveCode.length === 7 ? 0.9 : 1;
+
+      const nameWeightedLen = Array.from(effectiveName).reduce(
+        (sum, ch) => sum + (ch.charCodeAt(0) > 255 ? 1 : 0.55),
+        0
+      );
+      const nameScaleX =
+        nameWeightedLen > 14.5
+          ? 0.7
+          : nameWeightedLen > 12.5
+          ? 0.8
+          : nameWeightedLen > 11
+          ? 0.9
+          : 1;
+
       return (
         <div
           key={row.id}
@@ -274,15 +291,15 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
               : ''
           }`}
         >
-          {/* Quantity 2 sub-columns (12.2mm total -> 6.1mm each) */}
+          {/* Quantity 2 sub-columns (11.8mm total -> 5.9mm each, matching physical paper) */}
           {row.discontinued ? (
-            <div className="w-[12.2mm] shrink-0 border-r border-black preprinted-border flex items-center justify-center preprinted-only">
-              <span className="font-form-serif text-[7.5pt] font-bold tracking-widest text-neutral-700 leading-none">
+            <div className="w-[11.8mm] shrink-0 border-r border-black preprinted-border flex items-center justify-center preprinted-only">
+              <span className="font-form-serif text-[8.8pt] font-bold tracking-widest text-black leading-none">
                 停用
               </span>
             </div>
           ) : (
-            <div className="w-[12.2mm] shrink-0 border-r border-black preprinted-border flex items-stretch">
+            <div className="w-[11.8mm] shrink-0 border-r border-black preprinted-border flex items-stretch">
               {/* Day 1 sub-cell */}
               <button
                 type="button"
@@ -343,9 +360,9 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
             </div>
           )}
 
-          {/* Code column (12.8mm) */}
+          {/* Code column (12.6mm) */}
           <div
-            className={`w-[12.8mm] shrink-0 border-r border-black preprinted-border flex items-center justify-center px-[0.4mm] overflow-hidden ${
+            className={`w-[12.6mm] shrink-0 border-r border-black preprinted-border flex items-center justify-center px-[0.2mm] overflow-hidden ${
               row.kind === 'blank' ? '' : 'preprinted-only'
             }`}
           >
@@ -353,7 +370,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
               isPrint ? (
                 <span
                   style={{ color: inkColorHex }}
-                  className="font-form-code text-[6.5pt] leading-none truncate"
+                  className="font-form-kai-code text-[8.2pt] leading-none truncate"
                 >
                   {effectiveCode}
                 </span>
@@ -364,14 +381,17 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
                   onChange={(e) => onUpdateCustomLabel?.(row.id, 'code', e.target.value)}
                   placeholder=""
                   aria-label="自訂項目代碼"
-                  className="w-full h-full bg-transparent text-center font-form-code text-[6.5pt] text-blue-800 focus:outline-none focus:bg-blue-50/70 px-0.5"
+                  className="w-full h-full bg-transparent text-center font-form-kai-code text-[8pt] text-blue-800 focus:outline-none focus:bg-blue-50/70 px-0.5"
                 />
               )
             ) : (
               <span
-                className={`font-form-code leading-none text-black whitespace-nowrap tracking-[-0.04em] ${
-                  effectiveCode.length >= 9 ? 'text-[6.2pt]' : 'text-[6.8pt]'
-                }`}
+                style={
+                  codeScaleX < 1
+                    ? { transform: `scaleX(${codeScaleX})`, transformOrigin: 'center' }
+                    : undefined
+                }
+                className="font-form-kai-code text-[8.8pt] font-medium leading-none text-black whitespace-nowrap"
               >
                 {effectiveCode}
               </span>
@@ -380,7 +400,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
 
           {/* Item Name column */}
           <div
-            className={`flex-1 flex items-center px-[0.8mm] overflow-hidden ${
+            className={`flex-1 flex items-center px-[0.7mm] overflow-hidden ${
               row.kind === 'blank' ? '' : 'preprinted-only'
             }`}
           >
@@ -388,7 +408,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
               isPrint ? (
                 <span
                   style={{ color: inkColorHex }}
-                  className="font-form-serif text-[7pt] leading-none truncate"
+                  className="font-form-serif text-[8.5pt] leading-none truncate"
                 >
                   {effectiveName}
                 </span>
@@ -399,20 +419,17 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
                   onChange={(e) => onUpdateCustomLabel?.(row.id, 'name', e.target.value)}
                   placeholder="（空白列，可手填新增項目）"
                   aria-label="自訂項目名稱"
-                  className="w-full h-full bg-transparent font-form-serif text-[7pt] text-blue-800 placeholder:text-slate-300 focus:outline-none focus:bg-blue-50/70"
+                  className="w-full h-full bg-transparent font-form-serif text-[8.2pt] text-blue-800 placeholder:text-slate-300 focus:outline-none focus:bg-blue-50/70"
                 />
               )
             ) : (
               <span
-                className={`font-form-serif leading-none text-black whitespace-nowrap ${
-                  effectiveName.length >= 16
-                    ? 'text-[6.2pt] tracking-[-0.04em]'
-                    : effectiveName.length >= 13
-                    ? 'text-[6.8pt] tracking-[-0.02em]'
-                    : isCol1
-                    ? 'text-[7.2pt]'
-                    : 'text-[7.2pt]'
-                }`}
+                style={
+                  nameScaleX < 1
+                    ? { transform: `scaleX(${nameScaleX})`, transformOrigin: 'left center' }
+                    : undefined
+                }
+                className="font-form-serif text-[8.8pt] leading-none text-black whitespace-nowrap"
               >
                 {effectiveName}
               </span>
@@ -447,29 +464,29 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
         {isPrint && calibration.showTestGrid && (
           <div className="absolute inset-0 pointer-events-none z-30">
             {/* Corner alignment crosshairs at exact table outer boundary */}
-            <div className="absolute top-[23.2mm] left-[13.5mm] w-[188mm] h-[265.4mm] border border-dashed border-red-500/80" />
-            <div className="absolute top-[20.5mm] left-[13.5mm] text-[6pt] text-red-600 font-form-code">
+            <div className="absolute top-[26.0mm] left-[17.5mm] w-[186.5mm] h-[262.2mm] border border-dashed border-red-500/80" />
+            <div className="absolute top-[23.2mm] left-[17.5mm] text-[6pt] text-red-600 font-form-code">
               + 校正框線 (X:{calibration.offsetX}mm Y:{calibration.offsetY}mm SX:{calibration.scaleX}% SY:{calibration.scaleY}%)
             </div>
             {/* Column dividers */}
-            <div className="absolute top-[23.2mm] left-[75.7mm] h-[265.4mm] border-l border-dashed border-red-400/60" />
-            <div className="absolute top-[23.2mm] left-[139.3mm] h-[265.4mm] border-l border-dashed border-red-400/60" />
+            <div className="absolute top-[26.0mm] left-[79.1mm] h-[262.2mm] border-l border-dashed border-red-400/60" />
+            <div className="absolute top-[26.0mm] left-[141.3mm] h-[262.2mm] border-l border-dashed border-red-400/60" />
           </div>
         )}
 
-        {/* ================= HEADER AREA (0mm to 23.2mm) ================= */}
+        {/* ================= HEADER AREA (0mm to 26.0mm) ================= */}
         {/* Top-Left Billing Dates (Printed in BOTH overprint & full mode!) */}
         <div
           style={{
-            left: `${13.5 + calibration.dateBoxX}mm`,
-            top: `${8.5 + calibration.dateBoxY}mm`,
+            left: `${17.5 + calibration.dateBoxX}mm`,
+            top: `${10.0 + calibration.dateBoxY}mm`,
           }}
           className="absolute z-10 flex flex-col"
         >
           {isPrint ? (
             <div
               style={{ color: inkColorHex }}
-              className="font-form-code font-bold text-[12.5pt] tracking-tight leading-tight whitespace-nowrap"
+              className="font-form-kai-code font-bold text-[13pt] tracking-tight leading-tight whitespace-nowrap"
             >
               {displayDateLabel}
             </div>
@@ -484,33 +501,33 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
                 onChange={(e) => onUpdatePageMeta?.({ customDateLabel: e.target.value })}
                 aria-label="左上角計價日期"
                 style={{ color: inkColorHex }}
-                className="w-[46mm] font-form-code font-bold text-[12pt] leading-tight bg-teal-50/70 hover:bg-teal-50 focus:bg-white border border-dashed border-teal-400/80 focus:border-teal-700 rounded px-1.5 py-0.5 focus:outline-none"
+                className="w-[46mm] font-form-kai-code font-bold text-[12.5pt] leading-tight bg-teal-50/70 hover:bg-teal-50 focus:bg-white border border-dashed border-teal-400/80 focus:border-teal-700 rounded px-1.5 py-0.5 focus:outline-none"
               />
             </div>
           )}
         </div>
 
-        {/* Top-Center Hospital Title (Pre-printed) */}
-        <div className="absolute top-[6.2mm] inset-x-0 flex flex-col items-center pointer-events-none preprinted-only">
-          <div className="font-form-serif text-[13pt] font-bold tracking-[0.22em] text-black leading-tight">
+        {/* Top-Center Hospital Title (Pre-printed — 標楷體) */}
+        <div className="absolute top-[7.5mm] inset-x-0 flex flex-col items-center pointer-events-none preprinted-only">
+          <div className="font-form-serif text-[14.5pt] font-bold tracking-[0.2em] text-black leading-tight">
             衛生福利部臺南醫院
           </div>
-          <div className="font-form-serif text-[14.5pt] font-bold tracking-[0.08em] text-black leading-tight mt-[0.5mm]">
+          <div className="font-form-serif text-[16.5pt] font-bold tracking-[0.06em] text-black leading-tight mt-[0.4mm]">
             內科病房治療費用及衛材使用紀錄單
           </div>
         </div>
 
         {/* Top-Right Bed Number + Patient Sticker Box */}
-        <div className="absolute top-[6.5mm] right-[8.5mm] w-[34mm] flex flex-col items-start">
+        <div className="absolute top-[7.5mm] right-[6.0mm] w-[34mm] flex flex-col items-start">
           <div className="flex items-baseline gap-1 w-full">
-            <span className="font-form-serif text-[8.5pt] font-semibold text-black whitespace-nowrap preprinted-only">
+            <span className="font-form-serif text-[9.5pt] font-bold text-black whitespace-nowrap preprinted-only">
               床號：
             </span>
             {isPrint ? (
               calibration.printBedNumber && (
                 <span
                   style={{ color: inkColorHex }}
-                  className="font-form-code font-bold text-[10pt] leading-none"
+                  className="font-form-kai-code font-bold text-[10.5pt] leading-none"
                 >
                   {bedNumber}
                 </span>
@@ -523,34 +540,34 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
                 placeholder="輸入床號"
                 aria-label="床號"
                 style={{ color: inkColorHex }}
-                className="w-[21mm] font-form-code font-bold text-[9.5pt] bg-transparent border-b border-dashed border-slate-400 focus:border-teal-700 focus:bg-teal-50/50 focus:outline-none px-0.5 leading-tight"
+                className="w-[21mm] font-form-kai-code font-bold text-[10pt] bg-transparent border-b border-dashed border-slate-400 focus:border-teal-700 focus:bg-teal-50/50 focus:outline-none px-0.5 leading-tight"
               />
             )}
           </div>
           <div className="mt-[1.2mm] w-[33mm] h-[8.5mm] border border-black rounded-[1.5mm] flex items-center justify-center preprinted-only">
-            <span className="font-form-serif text-[7pt] text-black tracking-wide">
+            <span className="font-form-serif text-[8pt] font-bold text-black tracking-wide">
               病患名條貼紙黏貼處
             </span>
           </div>
         </div>
 
         {/* Left outer margin label `約束→` */}
-        <div className="absolute top-[25.5mm] left-[2.8mm] font-form-serif text-[8pt] font-bold text-black pointer-events-none preprinted-only">
+        <div className="absolute top-[28.2mm] left-[6.0mm] font-form-serif text-[9pt] font-bold text-black pointer-events-none preprinted-only">
           約束→
         </div>
 
-        {/* ================= MAIN 3-COLUMN TABLE (y = 23.2mm, h = 265.4mm, x = 13.5mm, w = 188mm) ================= */}
+        {/* ================= MAIN 3-COLUMN TABLE (y = 26.0mm, h = 262.2mm, x = 17.5mm, w = 186.5mm) ================= */}
         <div
           style={{
-            top: '23.2mm',
-            left: '13.5mm',
-            width: '188mm',
-            height: '265.4mm',
+            top: '26.0mm',
+            left: '17.5mm',
+            width: '186.5mm',
+            height: '262.2mm',
           }}
           className="absolute border-[1.2px] border-black preprinted-border flex items-stretch"
         >
-          {/* COLUMN 1 (Left — measured 33.08% of 188mm) */}
-          <div className="w-[33.08%] h-full border-r-[1.2px] border-black preprinted-border flex flex-col">
+          {/* COLUMN 1 (Left — measured 33.01% of 186.5mm => 17.50..79.06mm) */}
+          <div className="w-[33.01%] h-full border-r-[1.2px] border-black preprinted-border flex flex-col">
             {/* Top Restraint Box — exact height of top 3 rows of Col 2/3 (3/67 = 4.4776%) */}
             <div
               style={{ height: 'calc(100% * 3 / 67)' }}
@@ -558,7 +575,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
             >
               {/* Left: ※約束：□是 */}
               <div className="flex items-center gap-[0.8mm]">
-                <span className="font-form-serif text-[7.8pt] font-bold text-black whitespace-nowrap preprinted-only">
+                <span className="font-form-serif text-[9pt] font-bold text-black whitespace-nowrap preprinted-only">
                   ※約束：
                 </span>
                 <button
@@ -580,21 +597,21 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
                     />
                   )}
                 </button>
-                <span className="font-form-serif text-[7.8pt] font-bold text-black preprinted-only">
+                <span className="font-form-serif text-[9pt] font-bold text-black preprinted-only">
                   是
                 </span>
               </div>
 
               {/* Right: 解約：___ / 日期 ___ */}
               <div className="flex items-center gap-[1mm] flex-1 justify-end">
-                <div className="flex flex-col text-[6.8pt] font-form-serif font-bold text-black leading-[1.15] preprinted-only shrink-0">
+                <div className="flex flex-col text-[7.8pt] font-form-serif font-bold text-black leading-[1.12] preprinted-only shrink-0">
                   <span>解約：</span>
                   <span>日期</span>
                 </div>
                 {isPrint ? (
                   <span
                     style={{ color: inkColorHex }}
-                    className="font-form-code text-[7.5pt] font-semibold w-[22mm] text-center truncate"
+                    className="font-form-kai-code text-[8.5pt] font-bold w-[21mm] text-center truncate"
                   >
                     {pageData.restraintReleaseDate}
                   </span>
@@ -608,7 +625,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
                     placeholder="MM/DD"
                     aria-label="解約日期"
                     style={{ color: inkColorHex }}
-                    className="w-[22mm] font-form-code text-[7.5pt] font-semibold border-b border-black/60 bg-transparent focus:bg-teal-50/70 focus:outline-none text-center"
+                    className="w-[21mm] font-form-kai-code text-[8.5pt] font-bold border-b border-black/60 bg-transparent focus:bg-teal-50/70 focus:outline-none text-center"
                   />
                 )}
               </div>
@@ -620,29 +637,29 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
             </div>
           </div>
 
-          {/* COLUMN 2 (Middle — 67 rows, measured 33.83% of 188mm) */}
-          <div className="w-[33.83%] h-full border-r-[1.2px] border-black preprinted-border flex flex-col">
+          {/* COLUMN 2 (Middle — 67 rows, measured 33.37% of 186.5mm => 79.06..141.30mm) */}
+          <div className="w-[33.37%] h-full border-r-[1.2px] border-black preprinted-border flex flex-col">
             {renderColumnRows(COLUMN_2_ROWS, false)}
           </div>
 
-          {/* COLUMN 3 (Right — 67 rows, measured 33.09% of 188mm) */}
-          <div className="w-[33.09%] h-full flex flex-col">
+          {/* COLUMN 3 (Right — 67 rows, measured 33.62% of 186.5mm => 141.30..204.00mm) */}
+          <div className="w-[33.62%] h-full flex flex-col">
             {renderColumnRows(COLUMN_3_ROWS, false)}
           </div>
         </div>
 
         {/* ================= FOOTER AREA (y = 289.2mm) ================= */}
         <div
-          style={{ top: '289.2mm', left: '13.5mm', width: '188mm' }}
-          className="absolute flex items-center justify-between text-[7.5pt] font-form-serif text-black"
+          style={{ top: '289.2mm', left: '17.5mm', width: '186.5mm' }}
+          className="absolute flex items-center justify-between text-[8.5pt] font-form-serif font-bold text-black"
         >
-          <span className="font-form-code tracking-tight preprinted-only">
+          <span className="font-form-kai-code tracking-tight preprinted-only">
             115.08.50本　C01126
           </span>
           <div className="flex items-center gap-1 pr-[24mm]">
             <span className="preprinted-only">日期序號：</span>
             {isPrint ? (
-              <span style={{ color: inkColorHex }} className="font-form-code text-[8pt] font-medium">
+              <span style={{ color: inkColorHex }} className="font-form-kai-code text-[8.8pt] font-bold">
                 {pageData.dateSerial}
               </span>
             ) : (
@@ -653,7 +670,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
                 placeholder="選填"
                 aria-label="日期序號"
                 style={{ color: inkColorHex }}
-                className="w-[28mm] font-form-code text-[8pt] border-b border-dashed border-slate-400 focus:border-teal-700 bg-transparent focus:outline-none px-1"
+                className="w-[28mm] font-form-kai-code text-[8.5pt] border-b border-dashed border-slate-400 focus:border-teal-700 bg-transparent focus:outline-none px-1"
               />
             )}
           </div>

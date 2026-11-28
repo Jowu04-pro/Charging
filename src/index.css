@@ -8,7 +8,12 @@
 }
 
 .font-form-serif {
-  font-family: 'Noto Serif TC', 'PMingLiU', 'MingLiU', serif;
+  font-family: 'DFKai-SB', '標楷體', 'BiauKai', 'BiauKaiTC', 'Kaiti TC', 'LXGW WenKai TC', serif;
+}
+
+.font-form-kai-code {
+  font-family: 'DFKai-SB', '標楷體', 'Times New Roman', 'BiauKai', 'LXGW WenKai TC', serif;
+  font-variant-numeric: tabular-nums;
 }
 
 .font-form-code {
