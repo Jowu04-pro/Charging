@@ -123,8 +123,9 @@ export const TallyMark: React.FC<TallyMarkProps> = ({ mark, inkColor, scale = 1 
           color,
           fontSize: `${(baseFontSize * scale).toFixed(1)}px`,
           lineHeight: 1,
+          transform: 'translateY(0.18mm)',
         }}
-        className="font-form-code font-semibold tracking-tight leading-none select-none"
+        className="font-form-code font-semibold tracking-tight leading-none select-none block"
       >
         {text}
       </span>
@@ -134,12 +135,17 @@ export const TallyMark: React.FC<TallyMarkProps> = ({ mark, inkColor, scale = 1 
   // Tally mode ('tally'): split count into groups of 5 strokes
   const count = Math.max(1, mark.count);
 
-  // If count > 15, display compact 正 + multiplier or number fallback so it never clips cell bounds
+  // If count > 15, display compact number fallback so it never clips cell bounds
   if (count > 15) {
     return (
       <span
-        style={{ color, fontSize: `${(9.5 * scale).toFixed(1)}px`, lineHeight: 1 }}
-        className="font-form-code font-semibold leading-none select-none"
+        style={{
+          color,
+          fontSize: `${(9.5 * scale).toFixed(1)}px`,
+          lineHeight: 1,
+          transform: 'translateY(0.18mm)',
+        }}
+        className="font-form-code font-semibold leading-none select-none block"
       >
         {count}
       </span>
@@ -156,15 +162,15 @@ export const TallyMark: React.FC<TallyMarkProps> = ({ mark, inkColor, scale = 1 
     glyphs.push(remainder);
   }
 
-  // Scale individual glyph size based on how many 正 glyphs share the ~5.7mm × 3.9mm cell
-  const baseSize = glyphs.length === 1 ? 12.5 : glyphs.length === 2 ? 9.5 : 7.2;
+  // Scale individual glyph size based on how many 正 glyphs share the ~5.8mm × 3.87mm cell
+  const baseSize = glyphs.length === 1 ? 12.2 : glyphs.length === 2 ? 9.4 : 7.2;
   const glyphSize = Number((baseSize * scale).toFixed(1));
 
   return (
-    <span className="inline-flex items-center justify-center gap-[0.5px] leading-none">
+    <div className="flex items-center justify-center gap-[0.5px] leading-none">
       {glyphs.map((strokes, idx) => (
         <SingleZhengGlyph key={idx} strokes={strokes} color={color} size={glyphSize} />
       ))}
-    </span>
+    </div>
   );
 };

@@ -499,26 +499,26 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
         {/* Optional Calibration Alignment Crosshairs for Printer Setup */}
         {isPrint && calibration.showTestGrid && (
           <div className="absolute inset-0 pointer-events-none z-30">
-            {/* Exact table outer boundary (18.59..205.29mm, 25.60..288.58mm) */}
-            <div className="absolute top-[25.60mm] left-[18.59mm] w-[186.70mm] h-[262.98mm] border border-dashed border-red-500/80" />
-            <div className="absolute top-[22.8mm] left-[18.59mm] text-[6pt] text-red-600 font-form-code">
+            {/* Exact calibrated table outer boundary */}
+            <div className="absolute top-[24.75mm] left-[18.69mm] w-[186.70mm] h-[262.56mm] border border-dashed border-red-500/80" />
+            <div className="absolute top-[22.0mm] left-[18.69mm] text-[6pt] text-red-600 font-form-code">
               + 校正框線 (X:{calibration.offsetX}mm Y:{calibration.offsetY}mm SX:{calibration.scaleX}% SY:{calibration.scaleY}%)
             </div>
             {/* Exact column dividers */}
-            <div className="absolute top-[25.60mm] left-[80.65mm] h-[262.98mm] border-l border-dashed border-red-400/60" />
-            <div className="absolute top-[25.60mm] left-[143.07mm] h-[262.98mm] border-l border-dashed border-red-400/60" />
-            {/* Exact top-zone horizontal guides (Restraint bottom 37.05mm & Row 4 bottom 40.63mm) */}
-            <div className="absolute top-[37.05mm] left-[18.59mm] w-[186.70mm] border-t border-dashed border-red-400/50" />
-            <div className="absolute top-[40.63mm] left-[18.59mm] w-[186.70mm] border-t border-dashed border-red-400/50" />
+            <div className="absolute top-[24.75mm] left-[80.75mm] h-[262.56mm] border-l border-dashed border-red-400/60" />
+            <div className="absolute top-[24.75mm] left-[143.17mm] h-[262.56mm] border-l border-dashed border-red-400/60" />
+            {/* Exact top-zone horizontal guides */}
+            <div className="absolute top-[36.20mm] left-[18.69mm] w-[186.70mm] border-t border-dashed border-red-400/50" />
+            <div className="absolute top-[39.78mm] left-[18.69mm] w-[186.70mm] border-t border-dashed border-red-400/50" />
           </div>
         )}
 
-        {/* ================= HEADER AREA (0mm to 25.60mm) ================= */}
+        {/* ================= HEADER AREA ================= */}
         {/* Top-Left Billing Dates (Printed in BOTH overprint & full mode!) */}
         <div
           style={{
-            left: `${18.6 + calibration.dateBoxX}mm`,
-            top: `${10.0 + calibration.dateBoxY}mm`,
+            left: `${18.7 + calibration.dateBoxX}mm`,
+            top: `${9.2 + calibration.dateBoxY}mm`,
           }}
           className="absolute z-10 flex flex-col"
         >
@@ -546,9 +546,9 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
           )}
         </div>
 
-        {/* Top-Center Hospital Title (Pre-printed — exact scan center x=109.5mm) */}
+        {/* Top-Center Hospital Title (Pre-printed — exact scan center x=109.6mm) */}
         <div
-          style={{ top: '8.6mm', left: '16.0mm', width: '187.0mm' }}
+          style={{ top: '7.8mm', left: '16.1mm', width: '187.0mm' }}
           className="absolute flex flex-col items-center pointer-events-none preprinted-only"
         >
           <div className="font-form-serif text-[14.5pt] font-bold tracking-[0.2em] text-black leading-tight">
@@ -559,9 +559,9 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
           </div>
         </div>
 
-        {/* Top-Right Bed Number (exact scan x=174.8mm, y=8.6mm) */}
+        {/* Top-Right Bed Number */}
         <div
-          style={{ top: '8.6mm', left: '174.8mm', width: '31.0mm' }}
+          style={{ top: '7.8mm', left: '174.9mm', width: '31.0mm' }}
           className="absolute flex items-baseline gap-0.5"
         >
           <span className="font-form-serif text-[9.5pt] font-bold text-black whitespace-nowrap preprinted-only">
@@ -589,9 +589,9 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
           )}
         </div>
 
-        {/* Top-Right Patient Sticker Box (exact scan x=173.25..204.60mm, y=14.1..24.8mm) */}
+        {/* Top-Right Patient Sticker Box */}
         <div
-          style={{ top: '14.1mm', left: '173.25mm', width: '31.35mm', height: '10.7mm' }}
+          style={{ top: '13.3mm', left: '173.35mm', width: '31.35mm', height: '10.7mm' }}
           className="absolute border border-black rounded-[2mm] flex items-center justify-center pointer-events-none preprinted-only"
         >
           <span className="font-form-serif text-[8pt] font-bold text-black tracking-wide">
@@ -599,21 +599,21 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
           </span>
         </div>
 
-        {/* Left outer margin label `約束→` (exact scan x=6.35..18.0mm, y=29.35..33.38mm) */}
+        {/* Left outer margin label `約束→` */}
         <div
-          style={{ top: '29.0mm', left: '6.3mm' }}
+          style={{ top: '28.2mm', left: '6.4mm' }}
           className="absolute font-form-serif text-[9.2pt] font-bold text-black pointer-events-none preprinted-only"
         >
           約束→
         </div>
 
-        {/* ================= MAIN 3-COLUMN TABLE (1:1 Flatbed Scan: inner 18.59..205.29mm, 25.60..288.58mm) ================= */}
+        {/* ================= MAIN 3-COLUMN TABLE (Fine-calibrated to ±0.1mm against printed flatbed scan) ================= */}
         <div
           style={{
-            top: '25.47mm',
-            left: '18.46mm',
+            top: '24.62mm',
+            left: '18.56mm',
             width: '186.96mm',
-            height: '263.24mm',
+            height: '262.82mm',
           }}
           className="absolute border border-black preprinted-border flex items-stretch"
         >
@@ -635,7 +635,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
                 ※約束：
               </span>
 
-              {/* Exact □ checkbox position (scan x=34.5..38.9mm => local 15.9..20.3mm, y=29.1..33.3mm => local 3.5..7.7mm) */}
+              {/* Exact □ checkbox position */}
               <button
                 type="button"
                 disabled={isPrint}
@@ -700,7 +700,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
             {/* Row 4: Column 1 Header (3.58mm exact, aligned with Col 2/3 Row 4) */}
             {renderSingleRow(COLUMN_1_ROWS[0], 1, TOP_ROW_HEIGHTS_MM[3], false)}
 
-            {/* Rows 5..68: Remaining 64 rows sharing 247.95mm equally */}
+            {/* Rows 5..68: Remaining 64 rows sharing remaining height equally */}
             <div className="flex-1 flex flex-col min-h-0">
               {COLUMN_1_ROWS.slice(1).map((row, idx, arr) =>
                 renderSingleRow(row, 1, undefined, idx === arr.length - 1)
@@ -739,16 +739,16 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
           </div>
         </div>
 
-        {/* ================= FOOTER AREA (exact scan y=289.8mm) ================= */}
+        {/* ================= FOOTER AREA ================= */}
         <span
-          style={{ top: '289.8mm', left: '18.9mm' }}
+          style={{ top: '288.6mm', left: '19.0mm' }}
           className="absolute text-[8.5pt] font-form-kai-code font-bold text-black tracking-tight preprinted-only"
         >
           115.08.50本　C01126
         </span>
 
         <div
-          style={{ top: '289.8mm', left: '135.5mm' }}
+          style={{ top: '288.6mm', left: '135.6mm' }}
           className="absolute flex items-center gap-1 text-[8.5pt] font-form-serif font-bold text-black"
         >
           <span className="preprinted-only">日期序號：</span>
