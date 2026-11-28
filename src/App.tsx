@@ -16,6 +16,8 @@ import {
   X,
   PanelLeftClose,
   PanelLeftOpen,
+  Droplets,
+  ClipboardList,
 } from 'lucide-react';
 import {
   ActiveTool,
@@ -33,6 +35,8 @@ import {
 import {
   ALL_FORM_ROWS,
   DEFAULT_CALIBRATION,
+  ROUTINE_PRESETS,
+  RoutinePreset,
   createEmptyPageData,
   getCycleDateInfo,
   parseIsoDate,
@@ -125,6 +129,7 @@ export default function App() {
 
   // Undo stack (max 40 snapshots)
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
+  const [presetNotice, setPresetNotice] = useState<string | null>(null);
 
   const activeBed = useMemo(() => {
     return beds.find((b) => b.id === activeBedId) || beds[0];
@@ -276,7 +281,10 @@ export default function App() {
 
       if (activeTool === 'check') {
         if (existing && existing.type === 'check') {
-          setCellMark(activePage, rowId, daySlot, null);
+          setCellMark(activePage, rowId, daySlot, {
+            type: 'check',
+            count: Math.min(existing.count + 1, 999),
+          });
         } else {
           setCellMark(activePage, rowId, daySlot, { type: 'check', count: 1 });
         }
@@ -303,7 +311,7 @@ export default function App() {
       const existing = activeBed.pages[activePage].marks[key];
       if (!existing) return;
 
-      if (existing.type === 'check' || existing.count <= 1) {
+      if (existing.count <= 1) {
         setCellMark(activePage, rowId, daySlot, null);
       } else {
         setCellMark(activePage, rowId, daySlot, {
@@ -444,6 +452,55 @@ export default function App() {
     }));
     setConfirmClearPage(false);
   };
+
+  const handleApplyRoutinePreset = useCallback(
+    (preset: RoutinePreset) => {
+      const pageDates = activePage === 'page1' ? dateInfo.page1 : dateInfo.page2;
+      const slots: DaySlot[] = pageDates.hasDay2 ? [0, 1] : [0];
+      const allPresetRowIds = new Set(
+        ROUTINE_PRESETS.flatMap((p) => p.items.map((item) => item.rowId))
+      );
+      const selectedRowIds = new Set(preset.items.map((item) => item.rowId));
+
+      pushHistory(activeBed.id, activePage, activeBed.pages[activePage]);
+      updateActiveBed((bed) => {
+        const nextMarks = { ...bed.pages[activePage].marks };
+        // Remove routine-preset items that are not in the newly selected preset (e.g. 3cc/20cc/19G when switching 有點滴 -> 無點滴)
+        for (const rowId of allPresetRowIds) {
+          if (!selectedRowIds.has(rowId)) {
+            for (const slot of slots) {
+              delete nextMarks[`${rowId}:${slot}`];
+            }
+          }
+        }
+        // Apply all items in the selected preset
+        for (const item of preset.items) {
+          for (const slot of slots) {
+            nextMarks[`${item.rowId}:${slot}`] = { ...item.mark };
+          }
+        }
+        return {
+          ...bed,
+          pages: {
+            ...bed.pages,
+            [activePage]: {
+              ...bed.pages[activePage],
+              marks: nextMarks,
+            },
+          },
+        };
+      });
+
+      setPresetNotice(`已帶入「${preset.label}」`);
+    },
+    [activeBed, activePage, dateInfo, pushHistory, updateActiveBed]
+  );
+
+  useEffect(() => {
+    if (!presetNotice) return;
+    const timer = window.setTimeout(() => setPresetNotice(null), 2400);
+    return () => window.clearTimeout(timer);
+  }, [presetNotice]);
 
   const handleClearEntireCycle = () => {
     updateActiveBed((bed) => ({
@@ -906,6 +963,35 @@ export default function App() {
                         <Eraser className="w-3.5 h-3.5" />
                         清除
                       </button>
+                    </div>
+
+                    {/* Routine Billing Quick Presets */}
+                    <div
+                      className="inline-flex items-center gap-1.5 pl-2 border-l border-slate-200"
+                      role="group"
+                      aria-label="常規計價快捷帶入"
+                    >
+                      {ROUTINE_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => handleApplyRoutinePreset(preset)}
+                          title={`一鍵帶入本頁：${preset.description}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-teal-800 bg-teal-50/80 hover:bg-teal-100/90 border border-teal-200/90 rounded-md transition-colors whitespace-nowrap"
+                        >
+                          {preset.id === 'with-iv' ? (
+                            <Droplets className="w-3.5 h-3.5 text-teal-700" />
+                          ) : (
+                            <ClipboardList className="w-3.5 h-3.5 text-teal-700" />
+                          )}
+                          {preset.label}
+                        </button>
+                      ))}
+                      {presetNotice && (
+                        <span className="text-[11px] font-medium text-teal-700 whitespace-nowrap pl-0.5">
+                          {presetNotice}
+                        </span>
+                      )}
                     </div>
 
                     {/* Undo */}

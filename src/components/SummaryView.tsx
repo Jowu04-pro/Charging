@@ -113,7 +113,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
       onSetCellMark(pageKey, rowId, daySlot, null);
     } else {
       onSetCellMark(pageKey, rowId, daySlot, {
-        type: current?.type === 'check' && nextCount > 1 ? 'tally' : current?.type || 'tally',
+        type: current?.type || 'tally',
         count: nextCount,
       });
     }

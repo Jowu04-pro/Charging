@@ -5,6 +5,8 @@ interface TallyMarkProps {
   mark: CellMark;
   inkColor: InkColor;
   scale?: number;
+  /** Render plain checkmark without adjacent count number (e.g. restraint checkbox) */
+  plainCheck?: boolean;
 }
 
 const INK_HEX: Record<InkColor, string> = {
@@ -88,29 +90,77 @@ function SingleZhengGlyph({ strokes, color, size }: { strokes: number; color: st
   );
 }
 
-export const TallyMark: React.FC<TallyMarkProps> = ({ mark, inkColor, scale = 1 }) => {
+export const TallyMark: React.FC<TallyMarkProps> = ({
+  mark,
+  inkColor,
+  scale = 1,
+  plainCheck = false,
+}) => {
   const color = INK_HEX[inkColor];
 
   if (mark.type === 'check') {
-    const size = Math.round(13 * scale);
+    if (plainCheck || mark.count <= 1) {
+      const size = Math.round(13 * scale);
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 20 20"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className="shrink-0"
+          aria-label="打勾"
+        >
+          <path
+            d="M 3.4 10.2 L 8.2 15.0 L 16.8 4.8"
+            stroke={color}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    }
+
+    const count = mark.count;
+    const countText = String(count);
+    const svgSize = Number(((countText.length >= 2 ? 9.5 : 10.8) * scale).toFixed(1));
+    const numFontSize = Number(((countText.length >= 2 ? 6.8 : 7.8) * scale).toFixed(1));
+
     return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 20 20"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0"
-        aria-label="打勾"
+      <div
+        className="flex items-center justify-center leading-none select-none"
+        aria-label={`打勾 ${count}`}
       >
-        <path
-          d="M 3.4 10.2 L 8.2 15.0 L 16.8 4.8"
-          stroke={color}
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+        <svg
+          width={svgSize}
+          height={svgSize}
+          viewBox="0 0 20 20"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className="shrink-0"
+          aria-hidden="true"
+        >
+          <path
+            d="M 3.0 10.4 L 8.0 15.4 L 16.8 4.6"
+            stroke={color}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <span
+          style={{
+            color,
+            fontSize: `${numFontSize}px`,
+            lineHeight: 1,
+            transform: 'translateY(0.35mm)',
+          }}
+          className="font-form-code font-bold tracking-tighter leading-none -ml-[0.3mm]"
+        >
+          {countText}
+        </span>
+      </div>
     );
   }
 

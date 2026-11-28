@@ -254,6 +254,46 @@ export const DEFAULT_CALIBRATION: PrintCalibration = {
   showTestGrid: false,
 };
 
+export interface RoutinePresetItem {
+  rowId: string;
+  mark: { type: 'tally' | 'check' | 'number'; count: number };
+}
+
+export interface RoutinePreset {
+  id: 'with-iv' | 'without-iv';
+  label: string;
+  description: string;
+  items: RoutinePresetItem[];
+}
+
+export const ROUTINE_PRESETS: RoutinePreset[] = [
+  {
+    id: 'with-iv',
+    label: '常規計價(有點滴)',
+    description: '沖洗棉籤5支×1、口腔棉枝×1、6吋棉棒×1、3cc空針×1、20cc空針×1、19號針頭×1、小藥杯×3',
+    items: [
+      { rowId: 'c2-50', mark: { type: 'tally', count: 1 } }, // 170334945 沖洗棉籤5支
+      { rowId: 'c2-59', mark: { type: 'tally', count: 1 } }, // 170329945 口腔棉枝
+      { rowId: 'c3-01', mark: { type: 'tally', count: 1 } }, // 17034963B 6吋棉棒
+      { rowId: 'c3-25', mark: { type: 'tally', count: 1 } }, // G30102PW 3cc塑膠空針
+      { rowId: 'c3-28', mark: { type: 'tally', count: 1 } }, // G301DEZZ 20cc塑膠空針
+      { rowId: 'c3-35', mark: { type: 'tally', count: 1 } }, // G301OIZZ 19號針頭
+      { rowId: 'c3-46', mark: { type: 'tally', count: 3 } }, // 15020666A 小藥杯
+    ],
+  },
+  {
+    id: 'without-iv',
+    label: '常規計價(無點滴)',
+    description: '沖洗棉籤5支×1、口腔棉枝×1、6吋棉棒×1、小藥杯×3',
+    items: [
+      { rowId: 'c2-50', mark: { type: 'tally', count: 1 } }, // 170334945 沖洗棉籤5支
+      { rowId: 'c2-59', mark: { type: 'tally', count: 1 } }, // 170329945 口腔棉枝
+      { rowId: 'c3-01', mark: { type: 'tally', count: 1 } }, // 17034963B 6吋棉棒
+      { rowId: 'c3-46', mark: { type: 'tally', count: 3 } }, // 15020666A 小藥杯
+    ],
+  },
+];
+
 export function createEmptyPageData(): PageSheetData {
   return {
     marks: {},

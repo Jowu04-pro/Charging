@@ -176,18 +176,14 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
   const handlePopoverSubmit = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!popover || !onSetCellMark) return;
-    if (popoverMode === 'check') {
-      onSetCellMark(popover.rowId, popover.daySlot, { type: 'check', count: 1 });
+    const parsed = parseInt(popoverNumInput, 10);
+    if (isNaN(parsed) || parsed <= 0) {
+      onSetCellMark(popover.rowId, popover.daySlot, null);
     } else {
-      const parsed = parseInt(popoverNumInput, 10);
-      if (isNaN(parsed) || parsed <= 0) {
-        onSetCellMark(popover.rowId, popover.daySlot, null);
-      } else {
-        onSetCellMark(popover.rowId, popover.daySlot, {
-          type: popoverMode,
-          count: Math.min(parsed, 999),
-        });
-      }
+      onSetCellMark(popover.rowId, popover.daySlot, {
+        type: popoverMode,
+        count: Math.min(parsed, 999),
+      });
     }
     setPopover(null);
   };
@@ -653,6 +649,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
                     mark={{ type: 'check', count: 1 }}
                     inkColor={calibration.inkColor}
                     scale={calibration.markScale * 1.05}
+                    plainCheck
                   />
                 )}
               </button>
@@ -816,58 +813,56 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
             ))}
           </div>
 
-          {popoverMode !== 'check' && (
-            <form onSubmit={handlePopoverSubmit} className="space-y-2">
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPopoverNumInput(String(Math.max(0, (parseInt(popoverNumInput, 10) || 0) - 1)))
-                  }
-                  className="w-8 h-8 rounded border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700"
-                >
-                  −
-                </button>
-                <input
-                  ref={numInputRef}
-                  type="number"
-                  min={0}
-                  max={999}
-                  value={popoverNumInput}
-                  onChange={(e) => setPopoverNumInput(e.target.value)}
-                  className="flex-1 h-8 border border-slate-300 rounded px-2 text-center font-form-code font-semibold text-sm focus:outline-none focus:border-teal-600"
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPopoverNumInput(String(Math.min(999, (parseInt(popoverNumInput, 10) || 0) + 1)))
-                  }
-                  className="w-8 h-8 rounded border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700"
-                >
-                  +
-                </button>
-              </div>
+          <form onSubmit={handlePopoverSubmit} className="space-y-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setPopoverNumInput(String(Math.max(0, (parseInt(popoverNumInput, 10) || 0) - 1)))
+                }
+                className="w-8 h-8 rounded border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700"
+              >
+                −
+              </button>
+              <input
+                ref={numInputRef}
+                type="number"
+                min={0}
+                max={999}
+                value={popoverNumInput}
+                onChange={(e) => setPopoverNumInput(e.target.value)}
+                className="flex-1 h-8 border border-slate-300 rounded px-2 text-center font-form-code font-semibold text-sm focus:outline-none focus:border-teal-600"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setPopoverNumInput(String(Math.min(999, (parseInt(popoverNumInput, 10) || 0) + 1)))
+                }
+                className="w-8 h-8 rounded border border-slate-200 hover:bg-slate-50 font-semibold text-slate-700"
+              >
+                +
+              </button>
+            </div>
 
-              <div className="grid grid-cols-5 gap-1">
-                {QUICK_NUMBERS.map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => {
-                      onSetCellMark?.(popover.rowId, popover.daySlot, {
-                        type: popoverMode,
-                        count: n,
-                      });
-                      setPopover(null);
-                    }}
-                    className="py-1 text-[11px] font-form-code font-medium rounded border border-slate-200 hover:border-teal-600 hover:bg-teal-50 hover:text-teal-800 transition-colors"
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
-            </form>
-          )}
+            <div className="grid grid-cols-5 gap-1">
+              {QUICK_NUMBERS.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => {
+                    onSetCellMark?.(popover.rowId, popover.daySlot, {
+                      type: popoverMode,
+                      count: n,
+                    });
+                    setPopover(null);
+                  }}
+                  className="py-1 text-[11px] font-form-code font-medium rounded border border-slate-200 hover:border-teal-600 hover:bg-teal-50 hover:text-teal-800 transition-colors"
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </form>
 
           <div className="flex items-center justify-between gap-2 mt-3 pt-2 border-t border-slate-100">
             <button
