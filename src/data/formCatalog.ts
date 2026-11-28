@@ -89,6 +89,7 @@ export const COLUMN_2_ROWS: FormRowDefinition[] = [
   { id: 'c2-07', column: 2, kind: 'item', code: '57024B', name: '人工呼吸器噴霧吸入' },
   { id: 'c2-08', column: 2, kind: 'item', code: '040201BE', name: 'Venturi mask可調式氧氣面罩' },
   { id: 'c2-blank-1', column: 2, kind: 'blank' },
+  { id: 'c2-blank-2', column: 2, kind: 'blank' },
 
   { id: 'c2-sec-suction', column: 2, kind: 'section', name: '抽        痰' },
   { id: 'c2-09', column: 2, kind: 'item', code: '47041C', name: '呼吸道抽吸(次)' },
@@ -171,6 +172,7 @@ export const COLUMN_3_ROWS: FormRowDefinition[] = [
   { id: 'c3-13', column: 3, kind: 'item', code: '47033B', name: '血壓監測', hintType: 'check' },
   { id: 'c3-14', column: 3, kind: 'item', code: '57017B', name: '血氧監測', hintType: 'check' },
   { id: 'c3-blank-1', column: 3, kind: 'blank' },
+  { id: 'c3-blank-1b', column: 3, kind: 'blank' },
 
   { id: 'c3-sec-selfpay', column: 3, kind: 'section', name: '自        費' },
   { id: 'c3-15', column: 3, kind: 'item', code: 'A0038', name: '尿壺' },

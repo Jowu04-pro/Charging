@@ -194,251 +194,287 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
 
   const displayDateLabel = pageData.customDateLabel ?? pageDates.label;
 
-  const renderColumnRows = (rows: FormRowDefinition[], _isCol1: boolean) => {
-    return rows.map((row) => {
-      if (row.kind === 'header') {
-        return (
-          <div
-            key={row.id}
-            className="flex items-stretch border-b border-black preprinted-border flex-1 min-h-0"
-          >
-            {/* 數量 Header */}
-            <div className="w-[11.8mm] shrink-0 border-r border-black preprinted-border flex flex-col items-center justify-center relative preprinted-only">
-              <span className="font-form-serif text-[8.8pt] font-bold tracking-[0.12em] leading-none text-black">
-                數量
-              </span>
-              {!isPrint && (
-                <div className="absolute inset-x-0 -bottom-[0.5px] flex text-[6.5px] font-form-code text-teal-700/90 leading-none pointer-events-none bg-teal-50/75">
-                  <span className="w-1/2 text-center truncate">{pageDates.day1}</span>
-                  <span className="w-1/2 text-center truncate border-l border-teal-200">
-                    {pageDates.day2 ?? '—'}
-                  </span>
-                </div>
-              )}
-            </div>
-            {/* 代碼 Header */}
-            <div className="w-[12.6mm] shrink-0 border-r border-black preprinted-border flex items-center justify-center preprinted-only">
-              <span className="font-form-serif text-[8.8pt] font-bold tracking-[0.15em] leading-none text-black">
-                代碼
-              </span>
-            </div>
-            {/* 項目 Header */}
-            <div className="flex-1 flex items-center justify-center preprinted-only">
-              <span className="font-form-serif text-[8.8pt] font-bold tracking-[1.1em] pl-[1.1em] leading-none text-black">
-                項目
-              </span>
-            </div>
-          </div>
-        );
-      }
+  // Exact per-column sub-column widths measured from the 240 DPI 1:1 flatbed scan (mm)
+  const COL_GEOMETRY = {
+    1: { colW: '62.06mm', qtyW: '11.65mm', day1W: '5.99mm', codeW: '11.71mm' },
+    2: { colW: '62.42mm', qtyW: '11.75mm', day1W: '5.93mm', codeW: '11.74mm' },
+    3: { colW: '62.22mm', qtyW: '11.80mm', day1W: '6.03mm', codeW: '11.70mm' },
+  } as const;
 
-      if (row.kind === 'section') {
-        return (
-          <div
-            key={row.id}
-            className="flex items-center justify-center border-b border-black preprinted-border flex-1 min-h-0 bg-neutral-100/60 print:bg-transparent preprinted-only"
-          >
-            <span className="font-form-serif text-[8.8pt] font-bold tracking-wider leading-none text-black whitespace-nowrap">
-              {row.name}
-            </span>
-          </div>
-        );
-      }
+  const renderSingleRow = (
+    row: FormRowDefinition,
+    colNum: 1 | 2 | 3,
+    fixedHeightMm?: number,
+    isLastRow = false
+  ) => {
+    const geom = COL_GEOMETRY[colNum];
+    const rowStyle: React.CSSProperties | undefined = fixedHeightMm
+      ? { height: `${fixedHeightMm}mm` }
+      : undefined;
+    const heightClass = fixedHeightMm ? 'shrink-0' : 'flex-1 min-h-0';
 
-      // Item or Blank row
-      const markDay1 = pageData.marks[`${row.id}:0`];
-      const markDay2 = pageData.marks[`${row.id}:1`];
-      const customLabel = pageData.customLabels[row.id];
-      const effectiveCode = row.kind === 'blank' ? customLabel?.code || '' : row.code || '';
-      const effectiveName = row.kind === 'blank' ? customLabel?.name || '' : row.name || '';
-
-      const isMatchedSearch =
-        !isPrint &&
-        normalizedQuery.length > 0 &&
-        (effectiveName.toLowerCase().includes(normalizedQuery) ||
-          effectiveCode.toLowerCase().includes(normalizedQuery));
-
-      const hasAnyMark = Boolean(markDay1 || markDay2);
-
-      // Compute horizontal condensation for long codes / names (mimics Excel "Shrink to fit" in original form)
-      const codeScaleX =
-        effectiveCode.length >= 9 ? 0.72 : effectiveCode.length === 8 ? 0.8 : effectiveCode.length === 7 ? 0.9 : 1;
-
-      const nameWeightedLen = Array.from(effectiveName).reduce(
-        (sum, ch) => sum + (ch.charCodeAt(0) > 255 ? 1 : 0.55),
-        0
-      );
-      const nameScaleX =
-        nameWeightedLen > 14.5
-          ? 0.7
-          : nameWeightedLen > 12.5
-          ? 0.8
-          : nameWeightedLen > 11
-          ? 0.9
-          : 1;
-
+    if (row.kind === 'header') {
       return (
         <div
           key={row.id}
-          data-row-id={row.id}
-          className={`flex items-stretch border-b last:border-b-0 border-black preprinted-border flex-1 min-h-0 transition-colors ${
-            !isPrint && isMatchedSearch
-              ? 'bg-amber-100/90 ring-1 ring-inset ring-amber-500'
-              : !isPrint && hasAnyMark
-              ? 'bg-teal-50/45 hover:bg-teal-50/80'
-              : !isPrint && !row.discontinued
-              ? 'hover:bg-slate-100/80'
-              : ''
-          }`}
+          style={rowStyle}
+          className={`flex items-stretch border-b border-black preprinted-border ${heightClass}`}
         >
-          {/* Quantity 2 sub-columns (11.8mm total -> 5.9mm each, matching physical paper) */}
-          {row.discontinued ? (
-            <div className="w-[11.8mm] shrink-0 border-r border-black preprinted-border flex items-center justify-center preprinted-only">
-              <span className="font-form-serif text-[8.8pt] font-bold tracking-widest text-black leading-none">
-                停用
-              </span>
-            </div>
-          ) : (
-            <div className="w-[11.8mm] shrink-0 border-r border-black preprinted-border flex items-stretch">
-              {/* Day 1 sub-cell */}
-              <button
-                type="button"
-                disabled={isPrint}
-                onClick={(e) => handleCellLeftClick(row, 0, e)}
-                onDoubleClick={(e) => openCellEditor(row, 0, e)}
-                onContextMenu={(e) => {
-                  if (isPrint) return;
-                  e.preventDefault();
-                  onCellContextMenu?.(row.id, 0, e);
-                }}
-                title={
-                  isPrint
-                    ? undefined
-                    : `${effectiveName || '自訂項目'}｜${pageDates.day1Full}\n左鍵：標記｜右鍵：減1/清除｜雙擊：輸入數字或切換符號`
-                }
-                className={`w-1/2 border-r border-black preprinted-border flex items-center justify-center p-0 m-0 focus:outline-none ${
-                  !isPrint
-                    ? 'cursor-pointer hover:bg-teal-100/75 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-teal-700'
-                    : ''
-                }`}
-              >
-                {markDay1 && (
-                  <TallyMark mark={markDay1} inkColor={calibration.inkColor} scale={calibration.markScale} />
-                )}
-              </button>
-
-              {/* Day 2 sub-cell */}
-              <button
-                type="button"
-                disabled={isPrint || day2Disabled}
-                onClick={(e) => handleCellLeftClick(row, 1, e)}
-                onDoubleClick={(e) => openCellEditor(row, 1, e)}
-                onContextMenu={(e) => {
-                  if (isPrint || day2Disabled) return;
-                  e.preventDefault();
-                  onCellContextMenu?.(row.id, 1, e);
-                }}
-                title={
-                  isPrint
-                    ? undefined
-                    : day2Disabled
-                    ? '週日僅計一天（左格）'
-                    : `${effectiveName || '自訂項目'}｜${pageDates.day2Full || '第 2 日'}\n左鍵：標記｜右鍵：減1/清除｜雙擊：輸入數字或切換符號`
-                }
-                className={`w-1/2 flex items-center justify-center p-0 m-0 focus:outline-none ${
-                  !isPrint && day2Disabled
-                    ? 'bg-slate-200/70 cursor-not-allowed'
-                    : !isPrint
-                    ? 'cursor-pointer hover:bg-teal-100/75 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-teal-700'
-                    : ''
-                }`}
-              >
-                {markDay2 && (
-                  <TallyMark mark={markDay2} inkColor={calibration.inkColor} scale={calibration.markScale} />
-                )}
-              </button>
-            </div>
-          )}
-
-          {/* Code column (12.6mm) */}
+          {/* 數量 Header */}
           <div
-            className={`w-[12.6mm] shrink-0 border-r border-black preprinted-border flex items-center justify-center px-[0.2mm] overflow-hidden ${
-              row.kind === 'blank' ? '' : 'preprinted-only'
-            }`}
+            style={{ width: geom.qtyW }}
+            className="shrink-0 border-r border-black preprinted-border flex flex-col items-center justify-center relative preprinted-only"
           >
-            {row.kind === 'blank' ? (
-              isPrint ? (
-                <span
-                  style={{ color: inkColorHex }}
-                  className="font-form-kai-code text-[8.2pt] leading-none truncate"
-                >
-                  {effectiveCode}
+            <span className="font-form-serif text-[8.8pt] font-bold tracking-[0.12em] leading-none text-black">
+              數量
+            </span>
+            {!isPrint && (
+              <div className="absolute inset-x-0 -bottom-[0.5px] flex text-[6.5px] font-form-code text-teal-700/90 leading-none pointer-events-none bg-teal-50/75">
+                <span className="w-1/2 text-center truncate">{pageDates.day1}</span>
+                <span className="w-1/2 text-center truncate border-l border-teal-200">
+                  {pageDates.day2 ?? '—'}
                 </span>
-              ) : (
-                <input
-                  type="text"
-                  value={effectiveCode}
-                  onChange={(e) => onUpdateCustomLabel?.(row.id, 'code', e.target.value)}
-                  placeholder=""
-                  aria-label="自訂項目代碼"
-                  className="w-full h-full bg-transparent text-center font-form-kai-code text-[8pt] text-blue-800 focus:outline-none focus:bg-blue-50/70 px-0.5"
-                />
-              )
-            ) : (
-              <span
-                style={
-                  codeScaleX < 1
-                    ? { transform: `scaleX(${codeScaleX})`, transformOrigin: 'center' }
-                    : undefined
-                }
-                className="font-form-kai-code text-[8.8pt] font-medium leading-none text-black whitespace-nowrap"
-              >
-                {effectiveCode}
-              </span>
+              </div>
             )}
           </div>
-
-          {/* Item Name column */}
+          {/* 代碼 Header */}
           <div
-            className={`flex-1 flex items-center px-[0.7mm] overflow-hidden ${
-              row.kind === 'blank' ? '' : 'preprinted-only'
-            }`}
+            style={{ width: geom.codeW }}
+            className="shrink-0 border-r border-black preprinted-border flex items-center justify-center preprinted-only"
           >
-            {row.kind === 'blank' ? (
-              isPrint ? (
-                <span
-                  style={{ color: inkColorHex }}
-                  className="font-form-serif text-[8.5pt] leading-none truncate"
-                >
-                  {effectiveName}
-                </span>
-              ) : (
-                <input
-                  type="text"
-                  value={effectiveName}
-                  onChange={(e) => onUpdateCustomLabel?.(row.id, 'name', e.target.value)}
-                  placeholder="（空白列，可手填新增項目）"
-                  aria-label="自訂項目名稱"
-                  className="w-full h-full bg-transparent font-form-serif text-[8.2pt] text-blue-800 placeholder:text-slate-300 focus:outline-none focus:bg-blue-50/70"
-                />
-              )
-            ) : (
-              <span
-                style={
-                  nameScaleX < 1
-                    ? { transform: `scaleX(${nameScaleX})`, transformOrigin: 'left center' }
-                    : undefined
-                }
-                className="font-form-serif text-[8.8pt] leading-none text-black whitespace-nowrap"
-              >
-                {effectiveName}
-              </span>
-            )}
+            <span className="font-form-serif text-[8.8pt] font-bold tracking-[0.12em] leading-none text-black">
+              代碼
+            </span>
+          </div>
+          {/* 項目 Header */}
+          <div className="flex-1 flex items-center justify-center preprinted-only">
+            <span className="font-form-serif text-[8.8pt] font-bold tracking-[1.1em] pl-[1.1em] leading-none text-black">
+              項目
+            </span>
           </div>
         </div>
       );
-    });
+    }
+
+    if (row.kind === 'section') {
+      return (
+        <div
+          key={row.id}
+          style={rowStyle}
+          className={`flex items-center justify-center border-b border-black preprinted-border ${heightClass} bg-neutral-100/60 print:bg-transparent preprinted-only`}
+        >
+          <span className="font-form-serif text-[8.8pt] font-bold tracking-wider leading-none text-black whitespace-nowrap">
+            {row.name}
+          </span>
+        </div>
+      );
+    }
+
+    // Item or Blank row
+    const markDay1 = pageData.marks[`${row.id}:0`];
+    const markDay2 = pageData.marks[`${row.id}:1`];
+    const customLabel = pageData.customLabels[row.id];
+    const effectiveCode = row.kind === 'blank' ? customLabel?.code || '' : row.code || '';
+    const effectiveName = row.kind === 'blank' ? customLabel?.name || '' : row.name || '';
+
+    const isMatchedSearch =
+      !isPrint &&
+      normalizedQuery.length > 0 &&
+      (effectiveName.toLowerCase().includes(normalizedQuery) ||
+        effectiveCode.toLowerCase().includes(normalizedQuery));
+
+    const hasAnyMark = Boolean(markDay1 || markDay2);
+
+    // Compute horizontal condensation for long codes / names (mimics Excel "Shrink to fit" in original form)
+    const codeScaleX =
+      effectiveCode.length >= 9 ? 0.68 : effectiveCode.length === 8 ? 0.76 : effectiveCode.length === 7 ? 0.86 : 1;
+
+    const nameWeightedLen = Array.from(effectiveName).reduce(
+      (sum, ch) => sum + (ch.charCodeAt(0) > 255 ? 1 : 0.55),
+      0
+    );
+    const nameScaleX =
+      nameWeightedLen > 14.5
+        ? 0.7
+        : nameWeightedLen > 12.5
+        ? 0.8
+        : nameWeightedLen > 11
+        ? 0.9
+        : 1;
+
+    return (
+      <div
+        key={row.id}
+        data-row-id={row.id}
+        style={rowStyle}
+        className={`flex items-stretch ${isLastRow ? '' : 'border-b'} border-black preprinted-border ${heightClass} transition-colors ${
+          !isPrint && isMatchedSearch
+            ? 'bg-amber-100/90 ring-1 ring-inset ring-amber-500'
+            : !isPrint && hasAnyMark
+            ? 'bg-teal-50/45 hover:bg-teal-50/80'
+            : !isPrint && !row.discontinued
+            ? 'hover:bg-slate-100/80'
+            : ''
+        }`}
+      >
+        {/* Quantity 2 sub-columns matching exact physical paper sub-widths */}
+        {row.discontinued ? (
+          <div
+            style={{ width: geom.qtyW }}
+            className="shrink-0 border-r border-black preprinted-border flex items-center justify-center preprinted-only"
+          >
+            <span className="font-form-serif text-[8.8pt] font-bold tracking-widest text-black leading-none">
+              停用
+            </span>
+          </div>
+        ) : (
+          <div
+            style={{ width: geom.qtyW }}
+            className="shrink-0 border-r border-black preprinted-border flex items-stretch"
+          >
+            {/* Day 1 sub-cell */}
+            <button
+              type="button"
+              disabled={isPrint}
+              style={{ width: geom.day1W }}
+              onClick={(e) => handleCellLeftClick(row, 0, e)}
+              onDoubleClick={(e) => openCellEditor(row, 0, e)}
+              onContextMenu={(e) => {
+                if (isPrint) return;
+                e.preventDefault();
+                onCellContextMenu?.(row.id, 0, e);
+              }}
+              title={
+                isPrint
+                  ? undefined
+                  : `${effectiveName || '自訂項目'}｜${pageDates.day1Full}\n左鍵：標記｜右鍵：減1/清除｜雙擊：輸入數字或切換符號`
+              }
+              className={`shrink-0 border-r border-black preprinted-border flex items-center justify-center p-0 m-0 focus:outline-none ${
+                !isPrint
+                  ? 'cursor-pointer hover:bg-teal-100/75 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-teal-700'
+                  : ''
+              }`}
+            >
+              {markDay1 && (
+                <TallyMark mark={markDay1} inkColor={calibration.inkColor} scale={calibration.markScale} />
+              )}
+            </button>
+
+            {/* Day 2 sub-cell */}
+            <button
+              type="button"
+              disabled={isPrint || day2Disabled}
+              onClick={(e) => handleCellLeftClick(row, 1, e)}
+              onDoubleClick={(e) => openCellEditor(row, 1, e)}
+              onContextMenu={(e) => {
+                if (isPrint || day2Disabled) return;
+                e.preventDefault();
+                onCellContextMenu?.(row.id, 1, e);
+              }}
+              title={
+                isPrint
+                  ? undefined
+                  : day2Disabled
+                  ? '週日僅計一天（左格）'
+                  : `${effectiveName || '自訂項目'}｜${pageDates.day2Full || '第 2 日'}\n左鍵：標記｜右鍵：減1/清除｜雙擊：輸入數字或切換符號`
+              }
+              className={`flex-1 flex items-center justify-center p-0 m-0 focus:outline-none ${
+                !isPrint && day2Disabled
+                  ? 'bg-slate-200/70 cursor-not-allowed'
+                  : !isPrint
+                  ? 'cursor-pointer hover:bg-teal-100/75 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-teal-700'
+                  : ''
+              }`}
+            >
+              {markDay2 && (
+                <TallyMark mark={markDay2} inkColor={calibration.inkColor} scale={calibration.markScale} />
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* Code column (11.7mm exact) */}
+        <div
+          style={{ width: geom.codeW }}
+          className={`shrink-0 border-r border-black preprinted-border flex items-center justify-center px-[0.15mm] overflow-hidden ${
+            row.kind === 'blank' ? '' : 'preprinted-only'
+          }`}
+        >
+          {row.kind === 'blank' ? (
+            isPrint ? (
+              <span
+                style={{ color: inkColorHex }}
+                className="font-form-kai-code text-[8.2pt] leading-none truncate"
+              >
+                {effectiveCode}
+              </span>
+            ) : (
+              <input
+                type="text"
+                value={effectiveCode}
+                onChange={(e) => onUpdateCustomLabel?.(row.id, 'code', e.target.value)}
+                placeholder=""
+                aria-label="自訂項目代碼"
+                className="w-full h-full bg-transparent text-center font-form-kai-code text-[8pt] text-blue-800 focus:outline-none focus:bg-blue-50/70 px-0.5"
+              />
+            )
+          ) : (
+            <span
+              style={
+                codeScaleX < 1
+                  ? { transform: `scaleX(${codeScaleX})`, transformOrigin: 'center' }
+                  : undefined
+              }
+              className="font-form-kai-code text-[8.8pt] font-medium leading-none text-black whitespace-nowrap"
+            >
+              {effectiveCode}
+            </span>
+          )}
+        </div>
+
+        {/* Item Name column */}
+        <div
+          className={`flex-1 flex items-center px-[0.65mm] overflow-hidden ${
+            row.kind === 'blank' ? '' : 'preprinted-only'
+          }`}
+        >
+          {row.kind === 'blank' ? (
+            isPrint ? (
+              <span
+                style={{ color: inkColorHex }}
+                className="font-form-serif text-[8.5pt] leading-none truncate"
+              >
+                {effectiveName}
+              </span>
+            ) : (
+              <input
+                type="text"
+                value={effectiveName}
+                onChange={(e) => onUpdateCustomLabel?.(row.id, 'name', e.target.value)}
+                placeholder="（空白列，可手填新增項目）"
+                aria-label="自訂項目名稱"
+                className="w-full h-full bg-transparent font-form-serif text-[8.2pt] text-blue-800 placeholder:text-slate-300 focus:outline-none focus:bg-blue-50/70"
+              />
+            )
+          ) : (
+            <span
+              style={
+                nameScaleX < 1
+                  ? { transform: `scaleX(${nameScaleX})`, transformOrigin: 'left center' }
+                  : undefined
+              }
+              className="font-form-serif text-[8.8pt] leading-none text-black whitespace-nowrap"
+            >
+              {effectiveName}
+            </span>
+          )}
+        </div>
+      </div>
+    );
   };
+
+  // Top 4 unified row heights measured from 240 DPI flatbed scan (sum = 15.03mm; rows 5..68 share remaining 247.95mm)
+  const TOP_ROW_HEIGHTS_MM = [4.08, 3.71, 3.66, 3.58] as const;
 
   return (
     <div
@@ -447,11 +483,11 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
         !isPrint ? 'shadow-sm border border-slate-300/90' : ''
       }`}
     >
-      {/* Optional Reference Photo Overlay for Screen Verification */}
+      {/* Optional Reference Flatbed Scan Overlay (1:1 A4) for Screen Verification */}
       {!isPrint && showPhotoOverlay && (
         <img
-          src="./assets/aistudio/image_b9d9407d.png"
-          alt="原醫院計價單掃描底圖對照"
+          src="./assets/aistudio/scan_overlay.jpg"
+          alt="原醫院計價單 1:1 掃描底圖對照"
           referrerPolicy="no-referrer"
           style={{ opacity: photoOverlayOpacity }}
           className="absolute inset-0 w-full h-full object-fill pointer-events-none z-20 mix-blend-multiply"
@@ -463,22 +499,25 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
         {/* Optional Calibration Alignment Crosshairs for Printer Setup */}
         {isPrint && calibration.showTestGrid && (
           <div className="absolute inset-0 pointer-events-none z-30">
-            {/* Corner alignment crosshairs at exact table outer boundary */}
-            <div className="absolute top-[26.3mm] left-[18.7mm] w-[187.4mm] h-[261.9mm] border border-dashed border-red-500/80" />
-            <div className="absolute top-[23.5mm] left-[18.7mm] text-[6pt] text-red-600 font-form-code">
+            {/* Exact table outer boundary (18.59..205.29mm, 25.60..288.58mm) */}
+            <div className="absolute top-[25.60mm] left-[18.59mm] w-[186.70mm] h-[262.98mm] border border-dashed border-red-500/80" />
+            <div className="absolute top-[22.8mm] left-[18.59mm] text-[6pt] text-red-600 font-form-code">
               + 校正框線 (X:{calibration.offsetX}mm Y:{calibration.offsetY}mm SX:{calibration.scaleX}% SY:{calibration.scaleY}%)
             </div>
-            {/* Column dividers */}
-            <div className="absolute top-[26.3mm] left-[80.6mm] h-[261.9mm] border-l border-dashed border-red-400/60" />
-            <div className="absolute top-[26.3mm] left-[143.1mm] h-[261.9mm] border-l border-dashed border-red-400/60" />
+            {/* Exact column dividers */}
+            <div className="absolute top-[25.60mm] left-[80.65mm] h-[262.98mm] border-l border-dashed border-red-400/60" />
+            <div className="absolute top-[25.60mm] left-[143.07mm] h-[262.98mm] border-l border-dashed border-red-400/60" />
+            {/* Exact top-zone horizontal guides (Restraint bottom 37.05mm & Row 4 bottom 40.63mm) */}
+            <div className="absolute top-[37.05mm] left-[18.59mm] w-[186.70mm] border-t border-dashed border-red-400/50" />
+            <div className="absolute top-[40.63mm] left-[18.59mm] w-[186.70mm] border-t border-dashed border-red-400/50" />
           </div>
         )}
 
-        {/* ================= HEADER AREA (0mm to 26.3mm) ================= */}
+        {/* ================= HEADER AREA (0mm to 25.60mm) ================= */}
         {/* Top-Left Billing Dates (Printed in BOTH overprint & full mode!) */}
         <div
           style={{
-            left: `${18.7 + calibration.dateBoxX}mm`,
+            left: `${18.6 + calibration.dateBoxX}mm`,
             top: `${10.0 + calibration.dateBoxY}mm`,
           }}
           className="absolute z-10 flex flex-col"
@@ -507,173 +546,227 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
           )}
         </div>
 
-        {/* Top-Center Hospital Title (Pre-printed — 標楷體) */}
-        <div className="absolute top-[7.5mm] inset-x-0 flex flex-col items-center pointer-events-none preprinted-only">
+        {/* Top-Center Hospital Title (Pre-printed — exact scan center x=109.5mm) */}
+        <div
+          style={{ top: '8.6mm', left: '16.0mm', width: '187.0mm' }}
+          className="absolute flex flex-col items-center pointer-events-none preprinted-only"
+        >
           <div className="font-form-serif text-[14.5pt] font-bold tracking-[0.2em] text-black leading-tight">
             衛生福利部臺南醫院
           </div>
-          <div className="font-form-serif text-[16.5pt] font-bold tracking-[0.06em] text-black leading-tight mt-[0.4mm]">
+          <div className="font-form-serif text-[16.8pt] font-bold tracking-[0.06em] text-black leading-tight mt-[1.0mm]">
             內科病房治療費用及衛材使用紀錄單
           </div>
         </div>
 
-        {/* Top-Right Bed Number + Patient Sticker Box */}
-        <div className="absolute top-[7.5mm] right-[4.5mm] w-[34mm] flex flex-col items-start">
-          <div className="flex items-baseline gap-1 w-full">
-            <span className="font-form-serif text-[9.5pt] font-bold text-black whitespace-nowrap preprinted-only">
-              床號：
-            </span>
-            {isPrint ? (
-              calibration.printBedNumber && (
-                <span
-                  style={{ color: inkColorHex }}
-                  className="font-form-kai-code font-bold text-[10.5pt] leading-none"
-                >
-                  {bedNumber}
-                </span>
-              )
-            ) : (
-              <input
-                type="text"
-                value={bedNumber}
-                onChange={(e) => onUpdateBedNumber?.(e.target.value)}
-                placeholder="輸入床號"
-                aria-label="床號"
+        {/* Top-Right Bed Number (exact scan x=174.8mm, y=8.6mm) */}
+        <div
+          style={{ top: '8.6mm', left: '174.8mm', width: '31.0mm' }}
+          className="absolute flex items-baseline gap-0.5"
+        >
+          <span className="font-form-serif text-[9.5pt] font-bold text-black whitespace-nowrap preprinted-only">
+            床號：
+          </span>
+          {isPrint ? (
+            calibration.printBedNumber && (
+              <span
                 style={{ color: inkColorHex }}
-                className="w-[21mm] font-form-kai-code font-bold text-[10pt] bg-transparent border-b border-dashed border-slate-400 focus:border-teal-700 focus:bg-teal-50/50 focus:outline-none px-0.5 leading-tight"
-              />
-            )}
-          </div>
-          <div className="mt-[1.2mm] w-[33mm] h-[8.5mm] border border-black rounded-[1.5mm] flex items-center justify-center preprinted-only">
-            <span className="font-form-serif text-[8pt] font-bold text-black tracking-wide">
-              病患名條貼紙黏貼處
-            </span>
-          </div>
+                className="font-form-kai-code font-bold text-[10.5pt] leading-none"
+              >
+                {bedNumber}
+              </span>
+            )
+          ) : (
+            <input
+              type="text"
+              value={bedNumber}
+              onChange={(e) => onUpdateBedNumber?.(e.target.value)}
+              placeholder="輸入床號"
+              aria-label="床號"
+              style={{ color: inkColorHex }}
+              className="w-[19mm] font-form-kai-code font-bold text-[10pt] bg-transparent border-b border-dashed border-slate-400 focus:border-teal-700 focus:bg-teal-50/50 focus:outline-none px-0.5 leading-tight"
+            />
+          )}
         </div>
 
-        {/* Left outer margin label `約束→` */}
-        <div className="absolute top-[28.6mm] left-[7.2mm] font-form-serif text-[9pt] font-bold text-black pointer-events-none preprinted-only">
+        {/* Top-Right Patient Sticker Box (exact scan x=173.25..204.60mm, y=14.1..24.8mm) */}
+        <div
+          style={{ top: '14.1mm', left: '173.25mm', width: '31.35mm', height: '10.7mm' }}
+          className="absolute border border-black rounded-[2mm] flex items-center justify-center pointer-events-none preprinted-only"
+        >
+          <span className="font-form-serif text-[8pt] font-bold text-black tracking-wide">
+            病患名條貼紙黏貼處
+          </span>
+        </div>
+
+        {/* Left outer margin label `約束→` (exact scan x=6.35..18.0mm, y=29.35..33.38mm) */}
+        <div
+          style={{ top: '29.0mm', left: '6.3mm' }}
+          className="absolute font-form-serif text-[9.2pt] font-bold text-black pointer-events-none preprinted-only"
+        >
           約束→
         </div>
 
-        {/* ================= MAIN 3-COLUMN TABLE (y = 26.3mm, h = 261.9mm, x = 18.7mm, w = 187.4mm) ================= */}
+        {/* ================= MAIN 3-COLUMN TABLE (1:1 Flatbed Scan: inner 18.59..205.29mm, 25.60..288.58mm) ================= */}
         <div
           style={{
-            top: '26.3mm',
-            left: '18.7mm',
-            width: '187.4mm',
-            height: '261.9mm',
+            top: '25.47mm',
+            left: '18.46mm',
+            width: '186.96mm',
+            height: '263.24mm',
           }}
-          className="absolute border-[1.2px] border-black preprinted-border flex items-stretch"
+          className="absolute border border-black preprinted-border flex items-stretch"
         >
-          {/* COLUMN 1 (Left — 33.01% of 187.4mm => 18.70..80.56mm) */}
-          <div className="w-[33.01%] h-full border-r-[1.2px] border-black preprinted-border flex flex-col">
-            {/* Top Restraint Box — real paper height is ~3.45 rows of Col 2/3 */}
+          {/* COLUMN 1 (Left — 62.06mm: Restraint Box 11.45mm + Header 3.58mm + 64 rows = 68 unified rows) */}
+          <div
+            style={{ width: COL_GEOMETRY[1].colW }}
+            className="shrink-0 h-full border-r border-black preprinted-border flex flex-col"
+          >
+            {/* Top Restraint Box — exact height of top 3 rows (11.45mm = 4.08 + 3.71 + 3.66mm) */}
             <div
-              style={{ height: 'calc(100% * 3.45 / 67)' }}
-              className="shrink-0 border-b border-black preprinted-border px-[1.2mm] py-[0.5mm] flex items-center justify-between gap-1"
+              style={{ height: '11.45mm' }}
+              className="shrink-0 border-b border-black preprinted-border relative"
             >
-              {/* Left: ※約束：□是 */}
-              <div className="flex items-center gap-[0.8mm]">
-                <span className="font-form-serif text-[9pt] font-bold text-black whitespace-nowrap preprinted-only">
-                  ※約束：
-                </span>
-                <button
-                  type="button"
-                  disabled={isPrint}
-                  onClick={() =>
-                    onUpdatePageMeta?.({ restraintChecked: !pageData.restraintChecked })
-                  }
-                  aria-label="約束是"
-                  className={`w-[3.4mm] h-[3.4mm] border border-black preprinted-border flex items-center justify-center relative ${
-                    !isPrint ? 'cursor-pointer hover:bg-teal-100' : ''
-                  }`}
-                >
-                  {pageData.restraintChecked && (
-                    <TallyMark
-                      mark={{ type: 'check', count: 1 }}
-                      inkColor={calibration.inkColor}
-                      scale={calibration.markScale * 0.95}
-                    />
-                  )}
-                </button>
-                <span className="font-form-serif text-[9pt] font-bold text-black preprinted-only">
-                  是
-                </span>
-              </div>
+              {/* ※約束： */}
+              <span
+                style={{ left: '0.6mm', top: '3.5mm' }}
+                className="absolute font-form-serif text-[9.5pt] font-bold text-black whitespace-nowrap leading-none preprinted-only"
+              >
+                ※約束：
+              </span>
 
-              {/* Right: 解約：___ / 日期 ___ */}
-              <div className="flex items-center gap-[1mm] flex-1 justify-end">
-                <div className="flex flex-col text-[7.8pt] font-form-serif font-bold text-black leading-[1.12] preprinted-only shrink-0">
-                  <span>解約：</span>
-                  <span>日期</span>
-                </div>
-                {isPrint ? (
-                  <span
-                    style={{ color: inkColorHex }}
-                    className="font-form-kai-code text-[8.5pt] font-bold w-[21mm] text-center truncate"
-                  >
-                    {pageData.restraintReleaseDate}
-                  </span>
-                ) : (
-                  <input
-                    type="text"
-                    value={pageData.restraintReleaseDate}
-                    onChange={(e) =>
-                      onUpdatePageMeta?.({ restraintReleaseDate: e.target.value })
-                    }
-                    placeholder="MM/DD"
-                    aria-label="解約日期"
-                    style={{ color: inkColorHex }}
-                    className="w-[21mm] font-form-kai-code text-[8.5pt] font-bold border-b border-black/60 bg-transparent focus:bg-teal-50/70 focus:outline-none text-center"
+              {/* Exact □ checkbox position (scan x=34.5..38.9mm => local 15.9..20.3mm, y=29.1..33.3mm => local 3.5..7.7mm) */}
+              <button
+                type="button"
+                disabled={isPrint}
+                onClick={() =>
+                  onUpdatePageMeta?.({ restraintChecked: !pageData.restraintChecked })
+                }
+                aria-label="約束是"
+                style={{ left: '15.9mm', top: '3.4mm', width: '4.4mm', height: '4.2mm' }}
+                className={`absolute border border-black preprinted-border flex items-center justify-center ${
+                  !isPrint ? 'cursor-pointer hover:bg-teal-100' : ''
+                }`}
+              >
+                {pageData.restraintChecked && (
+                  <TallyMark
+                    mark={{ type: 'check', count: 1 }}
+                    inkColor={calibration.inkColor}
+                    scale={calibration.markScale * 1.05}
                   />
                 )}
+              </button>
+
+              {/* 是 */}
+              <span
+                style={{ left: '21.0mm', top: '3.5mm' }}
+                className="absolute font-form-serif text-[9.5pt] font-bold text-black leading-none preprinted-only"
+              >
+                是
+              </span>
+
+              {/* 解約： / 日期 */}
+              <div
+                style={{ left: '28.5mm', top: '1.8mm' }}
+                className="absolute flex flex-col text-[8.5pt] font-form-serif font-bold text-black leading-[1.22] preprinted-only"
+              >
+                <span>解約：</span>
+                <span>日期</span>
               </div>
+
+              {/* Release date text / input aligned over the pre-printed underline space */}
+              {isPrint ? (
+                <span
+                  style={{ left: '37.4mm', top: '3.4mm', width: '23.4mm', color: inkColorHex }}
+                  className="absolute font-form-kai-code text-[8.8pt] font-bold text-center truncate"
+                >
+                  {pageData.restraintReleaseDate}
+                </span>
+              ) : (
+                <input
+                  type="text"
+                  value={pageData.restraintReleaseDate}
+                  onChange={(e) =>
+                    onUpdatePageMeta?.({ restraintReleaseDate: e.target.value })
+                  }
+                  placeholder="MM/DD"
+                  aria-label="解約日期"
+                  style={{ left: '37.4mm', top: '3.1mm', width: '23.4mm', color: inkColorHex }}
+                  className="absolute font-form-kai-code text-[8.5pt] font-bold border-b border-black/60 bg-transparent focus:bg-teal-50/70 focus:outline-none text-center"
+                />
+              )}
             </div>
 
-            {/* Remaining 65 rows of Column 1 */}
+            {/* Row 4: Column 1 Header (3.58mm exact, aligned with Col 2/3 Row 4) */}
+            {renderSingleRow(COLUMN_1_ROWS[0], 1, TOP_ROW_HEIGHTS_MM[3], false)}
+
+            {/* Rows 5..68: Remaining 64 rows sharing 247.95mm equally */}
             <div className="flex-1 flex flex-col min-h-0">
-              {renderColumnRows(COLUMN_1_ROWS, true)}
+              {COLUMN_1_ROWS.slice(1).map((row, idx, arr) =>
+                renderSingleRow(row, 1, undefined, idx === arr.length - 1)
+              )}
             </div>
           </div>
 
-          {/* COLUMN 2 (Middle — 67 rows, 33.37% of 187.4mm => 80.56..143.10mm) */}
-          <div className="w-[33.37%] h-full border-r-[1.2px] border-black preprinted-border flex flex-col">
-            {renderColumnRows(COLUMN_2_ROWS, false)}
+          {/* COLUMN 2 (Middle — 62.42mm: 4 fixed top rows + 64 equal rows = 68 unified rows) */}
+          <div
+            style={{ width: COL_GEOMETRY[2].colW }}
+            className="shrink-0 h-full border-r border-black preprinted-border flex flex-col"
+          >
+            {COLUMN_2_ROWS.slice(0, 4).map((row, idx) =>
+              renderSingleRow(row, 2, TOP_ROW_HEIGHTS_MM[idx], false)
+            )}
+            <div className="flex-1 flex flex-col min-h-0">
+              {COLUMN_2_ROWS.slice(4).map((row, idx, arr) =>
+                renderSingleRow(row, 2, undefined, idx === arr.length - 1)
+              )}
+            </div>
           </div>
 
-          {/* COLUMN 3 (Right — 67 rows, 33.62% of 187.4mm => 143.10..206.10mm) */}
-          <div className="w-[33.62%] h-full flex flex-col">
-            {renderColumnRows(COLUMN_3_ROWS, false)}
+          {/* COLUMN 3 (Right — 62.22mm: 4 fixed top rows + 64 equal rows = 68 unified rows) */}
+          <div
+            style={{ width: COL_GEOMETRY[3].colW }}
+            className="shrink-0 h-full flex flex-col"
+          >
+            {COLUMN_3_ROWS.slice(0, 4).map((row, idx) =>
+              renderSingleRow(row, 3, TOP_ROW_HEIGHTS_MM[idx], false)
+            )}
+            <div className="flex-1 flex flex-col min-h-0">
+              {COLUMN_3_ROWS.slice(4).map((row, idx, arr) =>
+                renderSingleRow(row, 3, undefined, idx === arr.length - 1)
+              )}
+            </div>
           </div>
         </div>
 
-        {/* ================= FOOTER AREA (y = 289.2mm) ================= */}
-        <div
-          style={{ top: '289.2mm', left: '18.7mm', width: '187.4mm' }}
-          className="absolute flex items-center justify-between text-[8.5pt] font-form-serif font-bold text-black"
+        {/* ================= FOOTER AREA (exact scan y=289.8mm) ================= */}
+        <span
+          style={{ top: '289.8mm', left: '18.9mm' }}
+          className="absolute text-[8.5pt] font-form-kai-code font-bold text-black tracking-tight preprinted-only"
         >
-          <span className="font-form-kai-code tracking-tight preprinted-only">
-            115.08.50本　C01126
-          </span>
-          <div className="flex items-center gap-1 pr-[24mm]">
-            <span className="preprinted-only">日期序號：</span>
-            {isPrint ? (
-              <span style={{ color: inkColorHex }} className="font-form-kai-code text-[8.8pt] font-bold">
-                {pageData.dateSerial}
-              </span>
-            ) : (
-              <input
-                type="text"
-                value={pageData.dateSerial}
-                onChange={(e) => onUpdatePageMeta?.({ dateSerial: e.target.value })}
-                placeholder="選填"
-                aria-label="日期序號"
-                style={{ color: inkColorHex }}
-                className="w-[28mm] font-form-kai-code text-[8.5pt] border-b border-dashed border-slate-400 focus:border-teal-700 bg-transparent focus:outline-none px-1"
-              />
-            )}
-          </div>
+          115.08.50本　C01126
+        </span>
+
+        <div
+          style={{ top: '289.8mm', left: '135.5mm' }}
+          className="absolute flex items-center gap-1 text-[8.5pt] font-form-serif font-bold text-black"
+        >
+          <span className="preprinted-only">日期序號：</span>
+          {isPrint ? (
+            <span style={{ color: inkColorHex }} className="font-form-kai-code text-[8.8pt] font-bold">
+              {pageData.dateSerial}
+            </span>
+          ) : (
+            <input
+              type="text"
+              value={pageData.dateSerial}
+              onChange={(e) => onUpdatePageMeta?.({ dateSerial: e.target.value })}
+              placeholder="選填"
+              aria-label="日期序號"
+              style={{ color: inkColorHex }}
+              className="w-[28mm] font-form-kai-code text-[8.5pt] border-b border-dashed border-slate-400 focus:border-teal-700 bg-transparent focus:outline-none px-1"
+            />
+          )}
         </div>
       </div>
 

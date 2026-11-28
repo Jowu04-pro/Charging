@@ -33,45 +33,56 @@ function SingleZhengGlyph({ strokes, color, size }: { strokes: number; color: st
       className="shrink-0"
       aria-hidden="true"
     >
-      {strokes >= 1 && (
+      {strokes === 1 ? (
         <path
-          d="M 2.4 3.2 L 17.6 3.2"
+          d="M 2.8 10.0 L 17.2 10.0"
           stroke={color}
           strokeWidth="2.1"
           strokeLinecap="round"
         />
-      )}
-      {strokes >= 2 && (
-        <path
-          d="M 10 3.2 L 10 16.8"
-          stroke={color}
-          strokeWidth="2.1"
-          strokeLinecap="round"
-        />
-      )}
-      {strokes >= 3 && (
-        <path
-          d="M 10 9.6 L 16.8 9.6"
-          stroke={color}
-          strokeWidth="2.1"
-          strokeLinecap="round"
-        />
-      )}
-      {strokes >= 4 && (
-        <path
-          d="M 4.6 8.2 L 4.6 16.8"
-          stroke={color}
-          strokeWidth="2.1"
-          strokeLinecap="round"
-        />
-      )}
-      {strokes >= 5 && (
-        <path
-          d="M 1.6 16.8 L 18.4 16.8"
-          stroke={color}
-          strokeWidth="2.1"
-          strokeLinecap="round"
-        />
+      ) : (
+        <>
+          {strokes >= 1 && (
+            <path
+              d="M 2.4 3.6 L 17.6 3.6"
+              stroke={color}
+              strokeWidth="2.1"
+              strokeLinecap="round"
+            />
+          )}
+          {strokes >= 2 && (
+            <path
+              d="M 10 3.6 L 10 16.4"
+              stroke={color}
+              strokeWidth="2.1"
+              strokeLinecap="round"
+            />
+          )}
+          {strokes >= 3 && (
+            <path
+              d="M 10 9.8 L 16.8 9.8"
+              stroke={color}
+              strokeWidth="2.1"
+              strokeLinecap="round"
+            />
+          )}
+          {strokes >= 4 && (
+            <path
+              d="M 4.6 8.4 L 4.6 16.4"
+              stroke={color}
+              strokeWidth="2.1"
+              strokeLinecap="round"
+            />
+          )}
+          {strokes >= 5 && (
+            <path
+              d="M 1.6 16.4 L 18.4 16.4"
+              stroke={color}
+              strokeWidth="2.1"
+              strokeLinecap="round"
+            />
+          )}
+        </>
       )}
     </svg>
   );
@@ -93,7 +104,7 @@ export const TallyMark: React.FC<TallyMarkProps> = ({ mark, inkColor, scale = 1 
         aria-label="打勾"
       >
         <path
-          d="M 3.2 10.6 L 8.1 15.6 L 17.0 4.4"
+          d="M 3.4 10.2 L 8.2 15.0 L 16.8 4.8"
           stroke={color}
           strokeWidth="2.4"
           strokeLinecap="round"
