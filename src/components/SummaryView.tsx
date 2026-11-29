@@ -50,7 +50,7 @@ export const SummaryView: React.FC<SummaryViewProps> = ({
     const p1d1 = bed.pages.page1.marks[`${row.id}:0`];
     const p1d2 = bed.pages.page1.marks[`${row.id}:1`];
     const p2d1 = bed.pages.page2.marks[`${row.id}:0`];
-    const p2d2 = bed.pages.page2.marks[`${row.id}:1`];
+    const p2d2 = dateInfo.page2.hasDay2 ? bed.pages.page2.marks[`${row.id}:1`] : undefined;
 
     if (!p1d1 && !p1d2 && !p2d1 && !p2d2) continue;
 

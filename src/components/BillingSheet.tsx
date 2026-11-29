@@ -228,7 +228,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
               <div className="absolute inset-x-0 -bottom-[0.5px] flex text-[6.5px] font-form-code text-teal-700/90 leading-none pointer-events-none bg-teal-50/75">
                 <span className="w-1/2 text-center truncate">{pageDates.day1}</span>
                 <span className="w-1/2 text-center truncate border-l border-teal-200">
-                  {pageDates.day2 ?? '—'}
+                  {pageDates.day2 ?? ''}
                 </span>
               </div>
             )}
@@ -382,7 +382,7 @@ export const BillingSheet: React.FC<BillingSheetProps> = ({
                   : ''
               }`}
             >
-              {markDay2 && (
+              {!day2Disabled && markDay2 && (
                 <TallyMark mark={markDay2} inkColor={calibration.inkColor} scale={calibration.markScale} />
               )}
             </button>

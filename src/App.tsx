@@ -97,8 +97,9 @@ function loadCalibration(): PrintCalibration {
   return { ...DEFAULT_CALIBRATION };
 }
 
-function countMarksOnPage(page: PageSheetData): number {
-  return Object.keys(page.marks).length;
+function countMarksOnPage(page: PageSheetData, hasDay2 = true): number {
+  if (hasDay2) return Object.keys(page.marks).length;
+  return Object.keys(page.marks).filter((key) => !key.endsWith(':1')).length;
 }
 
 export default function App() {
@@ -465,6 +466,14 @@ export default function App() {
       pushHistory(activeBed.id, activePage, activeBed.pages[activePage]);
       updateActiveBed((bed) => {
         const nextMarks = { ...bed.pages[activePage].marks };
+        // On Sunday single-day page, ensure the disabled right sub-column (:1) stays strictly blank
+        if (!pageDates.hasDay2) {
+          for (const key of Object.keys(nextMarks)) {
+            if (key.endsWith(':1')) {
+              delete nextMarks[key];
+            }
+          }
+        }
         // Remove routine-preset items that are not in the newly selected preset (e.g. 3cc/20cc/19G when switching 有點滴 -> 無點滴)
         for (const rowId of allPresetRowIds) {
           if (!selectedRowIds.has(rowId)) {
@@ -550,8 +559,8 @@ export default function App() {
     }, 40);
   };
 
-  const p1MarkCount = countMarksOnPage(activeBed.pages.page1);
-  const p2MarkCount = countMarksOnPage(activeBed.pages.page2);
+  const p1MarkCount = countMarksOnPage(activeBed.pages.page1, dateInfo.page1.hasDay2);
+  const p2MarkCount = countMarksOnPage(activeBed.pages.page2, dateInfo.page2.hasDay2);
 
   const effectivePrintCalibration: PrintCalibration = printingTestGrid
     ? { ...calibration, showTestGrid: true }
@@ -811,7 +820,8 @@ export default function App() {
                   {beds.map((bed) => {
                     const info = getCycleDateInfo(bed.cycleType, bed.cycleStartDate);
                     const totalCells =
-                      countMarksOnPage(bed.pages.page1) + countMarksOnPage(bed.pages.page2);
+                      countMarksOnPage(bed.pages.page1, info.page1.hasDay2) +
+                      countMarksOnPage(bed.pages.page2, info.page2.hasDay2);
                     const isSelected = bed.id === activeBed.id;
                     const isDeleting = confirmDeleteBedId === bed.id;
 
@@ -1029,7 +1039,12 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setConfirmClearPage(true)}
-                        disabled={countMarksOnPage(activeBed.pages[activePage]) === 0}
+                        disabled={
+                          countMarksOnPage(
+                            activeBed.pages[activePage],
+                            activePage === 'page1' ? dateInfo.page1.hasDay2 : dateInfo.page2.hasDay2
+                          ) === 0
+                        }
                         className="px-2.5 py-1.5 text-xs text-slate-600 hover:text-red-700 disabled:opacity-40 transition-colors whitespace-nowrap"
                       >
                         清空本頁
