@@ -18,10 +18,12 @@ import {
   PanelLeftOpen,
   Droplets,
   ClipboardList,
+  Repeat,
 } from 'lucide-react';
 import {
   ActiveTool,
   BedRecord,
+  BedRecurringRules,
   BillingCycleType,
   CellMark,
   DaySlot,
@@ -37,8 +39,14 @@ import {
   DEFAULT_CALIBRATION,
   ROUTINE_PRESETS,
   RoutinePreset,
+  addDays,
+  applyRecurringRulesToPages,
   createEmptyPageData,
+  diffIsoDays,
+  formatShortMD,
   getCycleDateInfo,
+  getCycleDaySlots,
+  getCycleKey,
   parseIsoDate,
   shiftBillingCycle,
   snapDateToCycle,
@@ -51,8 +59,44 @@ import { PrintModal } from './components/PrintModal';
 
 type AppTab = 'sheet' | 'summary' | 'calibration';
 
+interface SuctionPromptState {
+  pageKey: PageKey;
+  daySlot: DaySlot;
+  triggerCode: '47041C' | '47042C';
+  triggerName: string;
+  dayLabel: string;
+}
+
 const STORAGE_BEDS_KEY = 'tainan_med_billing_beds_v1';
 const STORAGE_CAL_KEY = 'tainan_med_billing_cal_v1';
+
+function applySingleRuleToFutureArchive(
+  archive: Record<string, Record<PageKey, PageSheetData>> | undefined,
+  rulePatch: BedRecurringRules,
+  startIso: string
+): Record<string, Record<PageKey, PageSheetData>> | undefined {
+  if (!archive) return archive;
+  const nextArchive: Record<string, Record<PageKey, PageSheetData>> = { ...archive };
+  let touched = false;
+  for (const [key, archivedPages] of Object.entries(archive)) {
+    const sepIdx = key.indexOf(':');
+    if (sepIdx === -1) continue;
+    const cType = key.slice(0, sepIdx) as BillingCycleType;
+    const cStart = key.slice(sepIdx + 1);
+    if (cType !== 'mon-thu' && cType !== 'fri-sun') continue;
+    nextArchive[key] = applyRecurringRulesToPages(archivedPages, cType, cStart, rulePatch, {
+      onlyAfterIso: startIso,
+    });
+    touched = true;
+  }
+  return touched ? nextArchive : archive;
+}
+
+function getRelevantDueShortMD(startIso: string, intervalDays: number, cycleStartIso: string): string {
+  const diff = diffIsoDays(startIso, cycleStartIso);
+  const steps = Math.max(1, Math.ceil(diff / intervalDays));
+  return formatShortMD(addDays(parseIsoDate(startIso), steps * intervalDays));
+}
 
 function createInitialBed(bedNumber = '501-1', refDate = new Date()): BedRecord {
   const { cycleType, cycleStartDate } = snapDateToCycle(refDate);
@@ -131,6 +175,8 @@ export default function App() {
   // Undo stack (max 40 snapshots)
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
   const [presetNotice, setPresetNotice] = useState<string | null>(null);
+  const [suctionPrompt, setSuctionPrompt] = useState<SuctionPromptState | null>(null);
+  const [suctionQuickBar, setSuctionQuickBar] = useState<SuctionPromptState | null>(null);
 
   const activeBed = useMemo(() => {
     return beds.find((b) => b.id === activeBedId) || beds[0];
@@ -166,19 +212,24 @@ export default function App() {
     return () => window.removeEventListener('afterprint', handleAfterPrint);
   }, []);
 
-  const pushHistory = useCallback(
-    (bedId: string, pageKey: PageKey, pageData: PageSheetData) => {
-      setHistory((prev) => [
-        ...prev.slice(-39),
-        {
-          bedId,
-          pageKey,
-          pageData: JSON.parse(JSON.stringify(pageData)),
-        },
-      ]);
-    },
-    []
-  );
+  // Dismiss floating suction bar if user switches bed or billing cycle
+  useEffect(() => {
+    setSuctionQuickBar(null);
+  }, [activeBed.id, activeBed.cycleType, activeBed.cycleStartDate]);
+
+  const pushHistory = useCallback((bed: BedRecord) => {
+    setHistory((prev) => [
+      ...prev.slice(-39),
+      {
+        bedId: bed.id,
+        pages: JSON.parse(JSON.stringify(bed.pages)),
+        recurringRules: bed.recurringRules ? { ...bed.recurringRules } : undefined,
+        cycleArchive: bed.cycleArchive
+          ? JSON.parse(JSON.stringify(bed.cycleArchive))
+          : undefined,
+      },
+    ]);
+  }, []);
 
   const handleUndo = useCallback(() => {
     setHistory((prev) => {
@@ -189,10 +240,9 @@ export default function App() {
           b.id === last.bedId
             ? {
                 ...b,
-                pages: {
-                  ...b.pages,
-                  [last.pageKey]: last.pageData,
-                },
+                pages: last.pages,
+                recurringRules: last.recurringRules,
+                cycleArchive: last.cycleArchive,
                 updatedAt: new Date().toISOString(),
               }
             : b
@@ -202,9 +252,16 @@ export default function App() {
     });
   }, []);
 
-  // Keyboard shortcuts (1-4 tool selection, Ctrl+Z undo, Ctrl+P open print modal)
+  // Keyboard shortcuts (Escape dismisses modal/bar, 1-4 tool selection, Ctrl+Z undo, Ctrl+P open print modal)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && (suctionPrompt || suctionQuickBar)) {
+        e.preventDefault();
+        setSuctionPrompt(null);
+        setSuctionQuickBar(null);
+        return;
+      }
+
       const tag = (e.target as HTMLElement)?.tagName;
       const isEditingText = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 
@@ -220,7 +277,7 @@ export default function App() {
         return;
       }
 
-      if (!isEditingText && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!isEditingText && !suctionPrompt && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === '1') setActiveTool('tally');
         else if (e.key === '2') setActiveTool('check');
         else if (e.key === '3') setActiveTool('number');
@@ -229,7 +286,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleUndo]);
+  }, [handleUndo, suctionPrompt, suctionQuickBar]);
 
   const updateActiveBed = useCallback(
     (updater: (bed: BedRecord) => BedRecord) => {
@@ -246,7 +303,7 @@ export default function App() {
 
   const setCellMark = useCallback(
     (pageKey: PageKey, rowId: string, daySlot: DaySlot, mark: CellMark | null) => {
-      pushHistory(activeBed.id, pageKey, activeBed.pages[pageKey]);
+      pushHistory(activeBed);
       updateActiveBed((bed) => {
         const key = `${rowId}:${daySlot}`;
         const nextMarks = { ...bed.pages[pageKey].marks };
@@ -272,11 +329,216 @@ export default function App() {
 
   const handleCellClick = useCallback(
     (rowId: string, daySlot: DaySlot) => {
+      if (activePage === 'page2' && !dateInfo.page2.hasDay2 && daySlot === 1) {
+        return;
+      }
+
       const key = `${rowId}:${daySlot}`;
       const existing = activeBed.pages[activePage].marks[key];
 
       if (activeTool === 'erase') {
         if (existing) setCellMark(activePage, rowId, daySlot, null);
+        return;
+      }
+
+      const cycleSlots = getCycleDaySlots(activeBed.cycleType, activeBed.cycleStartDate);
+      const clickedSlot = cycleSlots.find(
+        (s) => s.pageKey === activePage && s.daySlot === daySlot
+      );
+
+      // Rule 1: 39004C-2 (c1-16) — 正字計次，每 3 天自動計價一次
+      if (rowId === 'c1-16' && clickedSlot) {
+        const nextCount = existing?.type === 'tally' ? Math.min(existing.count + 1, 999) : 1;
+        const rulePatch: BedRecurringRules = { ivFluidStartDate: clickedSlot.isoDate };
+
+        pushHistory(activeBed);
+        updateActiveBed((bed) => {
+          const updatedPages: Record<PageKey, PageSheetData> = {
+            page1: { ...bed.pages.page1, marks: { ...bed.pages.page1.marks } },
+            page2: { ...bed.pages.page2, marks: { ...bed.pages.page2.marks } },
+          };
+          updatedPages[activePage].marks[key] = { type: 'tally', count: nextCount };
+
+          const withRecurring = applyRecurringRulesToPages(
+            updatedPages,
+            bed.cycleType,
+            bed.cycleStartDate,
+            rulePatch,
+            { onlyAfterIso: clickedSlot.isoDate }
+          );
+
+          return {
+            ...bed,
+            pages: withRecurring,
+            recurringRules: {
+              ...bed.recurringRules,
+              ...rulePatch,
+            },
+            cycleArchive: applySingleRuleToFutureArchive(
+              bed.cycleArchive,
+              rulePatch,
+              clickedSlot.isoDate
+            ),
+          };
+        });
+
+        const nextDue = formatShortMD(addDays(parseIsoDate(clickedSlot.isoDate), 3));
+        setPresetNotice(`已帶入 39004C-2（每 3 天自動計價，下次 ${nextDue}）`);
+        return;
+      }
+
+      // Rule 2: I1 (c1-17) — 正字計次，帶入 E30155PW (c1-26) 及 G301AUPW (c1-41)，每 4 天自動計價一次
+      if (rowId === 'c1-17' && clickedSlot) {
+        const rulePatch: BedRecurringRules = { ivSetStartDate: clickedSlot.isoDate };
+
+        pushHistory(activeBed);
+        updateActiveBed((bed) => {
+          const updatedPages: Record<PageKey, PageSheetData> = {
+            page1: { ...bed.pages.page1, marks: { ...bed.pages.page1.marks } },
+            page2: { ...bed.pages.page2, marks: { ...bed.pages.page2.marks } },
+          };
+
+          const incTally = (targetRowId: string) => {
+            const targetKey = `${targetRowId}:${daySlot}`;
+            const cur = updatedPages[activePage].marks[targetKey];
+            updatedPages[activePage].marks[targetKey] = {
+              type: 'tally',
+              count: cur?.type === 'tally' ? Math.min(cur.count + 1, 999) : 1,
+            };
+          };
+
+          incTally('c1-17'); // I1 靜脈留置針(插入)
+          incTally('c1-26'); // E30155PW 精密免針式輸液套(IV-bag)
+          incTally('c1-41'); // G301AUPW Iv注射帽
+
+          const withRecurring = applyRecurringRulesToPages(
+            updatedPages,
+            bed.cycleType,
+            bed.cycleStartDate,
+            rulePatch,
+            { onlyAfterIso: clickedSlot.isoDate }
+          );
+
+          return {
+            ...bed,
+            pages: withRecurring,
+            recurringRules: {
+              ...bed.recurringRules,
+              ...rulePatch,
+            },
+            cycleArchive: applySingleRuleToFutureArchive(
+              bed.cycleArchive,
+              rulePatch,
+              clickedSlot.isoDate
+            ),
+          };
+        });
+
+        const nextDue = formatShortMD(addDays(parseIsoDate(clickedSlot.isoDate), 4));
+        setPresetNotice(`已帶入 I1 + E30155PW + G301AUPW（每 4 天自動計價，下次 ${nextDue}）`);
+        return;
+      }
+
+      // Rule 3: 47018C (c2-15) — 打勾，往後天數皆自動勾選
+      if (rowId === 'c2-15' && clickedSlot) {
+        const nextCount = existing?.type === 'check' ? Math.min(existing.count + 1, 999) : 1;
+        const rulePatch: BedRecurringRules = { ngFeedingStartDate: clickedSlot.isoDate };
+
+        pushHistory(activeBed);
+        updateActiveBed((bed) => {
+          const updatedPages: Record<PageKey, PageSheetData> = {
+            page1: { ...bed.pages.page1, marks: { ...bed.pages.page1.marks } },
+            page2: { ...bed.pages.page2, marks: { ...bed.pages.page2.marks } },
+          };
+          updatedPages[activePage].marks[key] = { type: 'check', count: nextCount };
+
+          const withRecurring = applyRecurringRulesToPages(
+            updatedPages,
+            bed.cycleType,
+            bed.cycleStartDate,
+            rulePatch,
+            { onlyAfterIso: clickedSlot.isoDate }
+          );
+
+          return {
+            ...bed,
+            pages: withRecurring,
+            recurringRules: {
+              ...bed.recurringRules,
+              ...rulePatch,
+            },
+            cycleArchive: applySingleRuleToFutureArchive(
+              bed.cycleArchive,
+              rulePatch,
+              clickedSlot.isoDate
+            ),
+          };
+        });
+
+        setPresetNotice(`已勾選 47018C 胃灌食（${clickedSlot.shortMD} 起往後天數自動勾選）`);
+        return;
+      }
+
+      // Rule 4a: 47041C (c2-09, 正字計次) — 不跳窗阻斷連點，顯示底部快捷選取列讓使用者點完筆數再帶入 12Fr./14Fr.
+      if (rowId === 'c2-09' && clickedSlot) {
+        const nextCount = existing?.type === 'tally' ? Math.min(existing.count + 1, 999) : 1;
+        setCellMark(activePage, rowId, daySlot, { type: 'tally', count: nextCount });
+        setSuctionQuickBar({
+          pageKey: activePage,
+          daySlot,
+          triggerCode: '47041C',
+          triggerName: '呼吸道抽吸(次)',
+          dayLabel: clickedSlot.fullLabel,
+        });
+        return;
+      }
+
+      // Rule 4b: 47042C (c2-10, 打勾) — 計價後彈出 12Fr./14Fr. 抽痰管選取框
+      if (rowId === 'c2-10' && clickedSlot) {
+        const nextCount = existing?.type === 'check' ? Math.min(existing.count + 1, 999) : 1;
+        setCellMark(activePage, rowId, daySlot, { type: 'check', count: nextCount });
+        setSuctionQuickBar(null);
+        setSuctionPrompt({
+          pageKey: activePage,
+          daySlot,
+          triggerCode: '47042C',
+          triggerName: '呼吸道抽吸(八次以上/天)',
+          dayLabel: clickedSlot.fullLabel,
+        });
+        return;
+      }
+
+      // Rule 5: 56022C (c2-30) — 正字計次或打勾，連動帶入 1905J3GM (c3-29 Y紗4X4) 正字計次 +1
+      if (rowId === 'c2-30') {
+        const targetType = activeTool === 'check' ? 'check' : 'tally';
+        const nextCount =
+          existing?.type === targetType ? Math.min(existing.count + 1, 999) : 1;
+
+        pushHistory(activeBed);
+        updateActiveBed((bed) => {
+          const nextMarks = { ...bed.pages[activePage].marks };
+          nextMarks[key] = { type: targetType, count: nextCount };
+
+          const yGauzeKey = `c3-29:${daySlot}`;
+          const existingY = nextMarks[yGauzeKey];
+          nextMarks[yGauzeKey] = {
+            type: 'tally',
+            count: existingY?.type === 'tally' ? Math.min(existingY.count + 1, 999) : 1,
+          };
+
+          return {
+            ...bed,
+            pages: {
+              ...bed.pages,
+              [activePage]: {
+                ...bed.pages[activePage],
+                marks: nextMarks,
+              },
+            },
+          };
+        });
+
+        setPresetNotice('已帶入 56022C 並連動 1905J3GM (Y紗 4X4) +1');
         return;
       }
 
@@ -303,7 +565,43 @@ export default function App() {
         }
       }
     },
-    [activeBed, activePage, activeTool, setCellMark]
+    [activeBed, activePage, activeTool, dateInfo.page2.hasDay2, pushHistory, setCellMark, updateActiveBed]
+  );
+
+  const handleSelectSuctionTube = useCallback(
+    (size: '12Fr' | '14Fr', target?: SuctionPromptState | null) => {
+      const ctx = target ?? suctionPrompt ?? suctionQuickBar;
+      if (!ctx) return;
+      const targetRowId = size === '12Fr' ? 'c3-49' : 'c3-50';
+      const targetCode = size === '12Fr' ? '210811YP' : '210812YP';
+      setCellMark(ctx.pageKey, targetRowId, ctx.daySlot, {
+        type: 'number',
+        count: 8,
+      });
+      setSuctionPrompt(null);
+      setSuctionQuickBar(null);
+      setPresetNotice(`已帶入 ${targetCode}（${size}. 抽痰管）數量 8`);
+    },
+    [setCellMark, suctionPrompt, suctionQuickBar]
+  );
+
+  const handleCancelRecurringRule = useCallback(
+    (ruleKey: keyof BedRecurringRules, label: string) => {
+      pushHistory(activeBed);
+      updateActiveBed((bed) => {
+        const nextRules: BedRecurringRules = { ...bed.recurringRules };
+        delete nextRules[ruleKey];
+        const hasAny = Boolean(
+          nextRules.ivFluidStartDate || nextRules.ivSetStartDate || nextRules.ngFeedingStartDate
+        );
+        return {
+          ...bed,
+          recurringRules: hasAny ? nextRules : undefined,
+        };
+      });
+      setPresetNotice(`已停止「${label}」自動排程`);
+    },
+    [activeBed, pushHistory, updateActiveBed]
   );
 
   const handleCellContextMenu = useCallback(
@@ -362,45 +660,69 @@ export default function App() {
     [activePage, updateActiveBed]
   );
 
-  // Cycle controls
+  // Cycle controls with per-cycle archiving and recurring schedule auto-fill
+  const navigateToCycle = useCallback(
+    (targetCycleType: BillingCycleType, targetCycleStartDate: string) => {
+      if (
+        targetCycleType === activeBed.cycleType &&
+        targetCycleStartDate === activeBed.cycleStartDate
+      ) {
+        return;
+      }
+
+      updateActiveBed((bed) => {
+        const oldKey = getCycleKey(bed.cycleType, bed.cycleStartDate);
+        const nextKey = getCycleKey(targetCycleType, targetCycleStartDate);
+        const nextArchive: Record<string, Record<PageKey, PageSheetData>> = {
+          ...(bed.cycleArchive || {}),
+          [oldKey]: {
+            page1: bed.pages.page1,
+            page2: bed.pages.page2,
+          },
+        };
+
+        const existingArchived = nextArchive[nextKey];
+        const nextPages: Record<PageKey, PageSheetData> = existingArchived
+          ? {
+              page1: { ...existingArchived.page1, customDateLabel: undefined },
+              page2: { ...existingArchived.page2, customDateLabel: undefined },
+            }
+          : applyRecurringRulesToPages(
+              {
+                page1: createEmptyPageData(),
+                page2: createEmptyPageData(),
+              },
+              targetCycleType,
+              targetCycleStartDate,
+              bed.recurringRules
+            );
+
+        return {
+          ...bed,
+          cycleType: targetCycleType,
+          cycleStartDate: targetCycleStartDate,
+          pages: nextPages,
+          cycleArchive: nextArchive,
+        };
+      });
+    },
+    [activeBed.cycleStartDate, activeBed.cycleType, updateActiveBed]
+  );
+
   const handleCycleTypeSwitch = (targetType: BillingCycleType) => {
     const next = switchCycleWithinWeek(activeBed.cycleType, activeBed.cycleStartDate, targetType);
-    updateActiveBed((bed) => ({
-      ...bed,
-      cycleType: next.cycleType,
-      cycleStartDate: next.cycleStartDate,
-      pages: {
-        page1: { ...bed.pages.page1, customDateLabel: undefined },
-        page2: { ...bed.pages.page2, customDateLabel: undefined },
-      },
-    }));
+    navigateToCycle(next.cycleType, next.cycleStartDate);
   };
 
   const handleShiftCycle = (direction: 1 | -1) => {
     const next = shiftBillingCycle(activeBed.cycleType, activeBed.cycleStartDate, direction);
-    updateActiveBed((bed) => ({
-      ...bed,
-      cycleType: next.cycleType,
-      cycleStartDate: next.cycleStartDate,
-      pages: {
-        page1: { ...bed.pages.page1, customDateLabel: undefined },
-        page2: { ...bed.pages.page2, customDateLabel: undefined },
-      },
-    }));
+    navigateToCycle(next.cycleType, next.cycleStartDate);
   };
 
   const handlePickAnyDate = (isoDate: string) => {
     if (!isoDate) return;
     const snapped = snapDateToCycle(parseIsoDate(isoDate));
-    updateActiveBed((bed) => ({
-      ...bed,
-      cycleType: snapped.cycleType,
-      cycleStartDate: snapped.cycleStartDate,
-      pages: {
-        page1: { ...bed.pages.page1, customDateLabel: undefined },
-        page2: { ...bed.pages.page2, customDateLabel: undefined },
-      },
-    }));
+    navigateToCycle(snapped.cycleType, snapped.cycleStartDate);
   };
 
   const handleAddBed = (e: React.FormEvent) => {
@@ -443,7 +765,7 @@ export default function App() {
   };
 
   const handleClearCurrentPage = () => {
-    pushHistory(activeBed.id, activePage, activeBed.pages[activePage]);
+    pushHistory(activeBed);
     updateActiveBed((bed) => ({
       ...bed,
       pages: {
@@ -463,7 +785,7 @@ export default function App() {
       );
       const selectedRowIds = new Set(preset.items.map((item) => item.rowId));
 
-      pushHistory(activeBed.id, activePage, activeBed.pages[activePage]);
+      pushHistory(activeBed);
       updateActiveBed((bed) => {
         const nextMarks = { ...bed.pages[activePage].marks };
         // On Sunday single-day page, ensure the disabled right sub-column (:1) stays strictly blank
@@ -507,7 +829,7 @@ export default function App() {
 
   useEffect(() => {
     if (!presetNotice) return;
-    const timer = window.setTimeout(() => setPresetNotice(null), 2400);
+    const timer = window.setTimeout(() => setPresetNotice(null), 3200);
     return () => window.clearTimeout(timer);
   }, [presetNotice]);
 
@@ -1136,6 +1458,100 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* Active Recurring Auto-Billing Schedule Bar */}
+                  {(activeBed.recurringRules?.ivFluidStartDate ||
+                    activeBed.recurringRules?.ivSetStartDate ||
+                    activeBed.recurringRules?.ngFeedingStartDate) && (
+                    <div className="w-full max-w-[210mm] mb-3 px-3 py-2 bg-white border border-slate-200 rounded-md flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-teal-800 shrink-0">
+                        <Repeat className="w-3.5 h-3.5" />
+                        自動計價排程
+                      </span>
+
+                      {activeBed.recurringRules?.ivFluidStartDate && (
+                        <span className="inline-flex items-center gap-1.5 pl-3 border-l border-slate-200 tabular-nums">
+                          <span>
+                            <strong className="font-form-code text-slate-900">39004C-2</strong>{' '}
+                            每 3 天（起{' '}
+                            {formatShortMD(parseIsoDate(activeBed.recurringRules.ivFluidStartDate))}
+                            ，下次{' '}
+                            {getRelevantDueShortMD(
+                              activeBed.recurringRules.ivFluidStartDate,
+                              3,
+                              activeBed.cycleStartDate
+                            )}
+                            ）
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCancelRecurringRule('ivFluidStartDate', '39004C-2 每3天')
+                            }
+                            className="p-0.5 text-slate-400 hover:text-red-600 rounded transition-colors"
+                            title="停止 39004C-2 每 3 天自動排程"
+                            aria-label="停止 39004C-2 自動排程"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </span>
+                      )}
+
+                      {activeBed.recurringRules?.ivSetStartDate && (
+                        <span className="inline-flex items-center gap-1.5 pl-3 border-l border-slate-200 tabular-nums">
+                          <span>
+                            <strong className="font-form-code text-slate-900">
+                              I1 + 輸液套 + 注射帽
+                            </strong>{' '}
+                            每 4 天（起{' '}
+                            {formatShortMD(parseIsoDate(activeBed.recurringRules.ivSetStartDate))}
+                            ，下次{' '}
+                            {getRelevantDueShortMD(
+                              activeBed.recurringRules.ivSetStartDate,
+                              4,
+                              activeBed.cycleStartDate
+                            )}
+                            ）
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCancelRecurringRule('ivSetStartDate', 'I1+輸液套+注射帽 每4天')
+                            }
+                            className="p-0.5 text-slate-400 hover:text-red-600 rounded transition-colors"
+                            title="停止 I1 每 4 天自動排程"
+                            aria-label="停止 I1 自動排程"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </span>
+                      )}
+
+                      {activeBed.recurringRules?.ngFeedingStartDate && (
+                        <span className="inline-flex items-center gap-1.5 pl-3 border-l border-slate-200 tabular-nums">
+                          <span>
+                            <strong className="font-form-code text-slate-900">47018C</strong>{' '}
+                            胃灌食 每日（起{' '}
+                            {formatShortMD(
+                              parseIsoDate(activeBed.recurringRules.ngFeedingStartDate)
+                            )}
+                            ）
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCancelRecurringRule('ngFeedingStartDate', '47018C 胃灌食 每日')
+                            }
+                            className="p-0.5 text-slate-400 hover:text-red-600 rounded transition-colors"
+                            title="停止 47018C 每日自動勾選排程"
+                            aria-label="停止 47018C 自動排程"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {/* Scaled A4 Billing Sheet Container */}
                   <div
                     style={{
@@ -1214,6 +1630,169 @@ export default function App() {
           </main>
         </div>
       </div>
+
+      {/* ================= NON-BLOCKING FLOATING SUCTION QUICK BAR (47041C) ================= */}
+      {suctionQuickBar && activeTab === 'sheet' && (
+        <div
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-2rem)] bg-white border border-teal-600/80 shadow-lg rounded-lg px-4 py-2.5 flex flex-wrap items-center gap-3 no-print"
+          role="region"
+          aria-label="抽痰管快捷帶入"
+        >
+          <div className="text-xs text-slate-700 tabular-nums">
+            <span className="font-bold text-slate-900 font-form-code">
+              {suctionQuickBar.triggerCode}
+            </span>{' '}
+            <span>{suctionQuickBar.dayLabel}</span>
+            {(() => {
+              const liveMark =
+                activeBed.pages[suctionQuickBar.pageKey].marks[
+                  `c2-09:${suctionQuickBar.daySlot}`
+                ];
+              return liveMark ? (
+                <span className="text-teal-800 font-semibold">（已點 {liveMark.count} 次）</span>
+              ) : null;
+            })()}
+            <span className="text-slate-400 mx-1.5">·</span>
+            <span className="text-slate-600">點完次數後選取抽痰管：</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {(
+              [
+                { size: '12Fr' as const, rowId: 'c3-49', code: '210811YP' },
+                { size: '14Fr' as const, rowId: 'c3-50', code: '210812YP' },
+              ] as const
+            ).map((opt) => {
+              const cur =
+                activeBed.pages[suctionQuickBar.pageKey].marks[
+                  `${opt.rowId}:${suctionQuickBar.daySlot}`
+                ];
+              return (
+                <button
+                  key={opt.size}
+                  type="button"
+                  onClick={() => handleSelectSuctionTube(opt.size, suctionQuickBar)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-md transition-colors whitespace-nowrap tabular-nums"
+                  title={`帶入 ${opt.code} 數量 8`}
+                >
+                  <span>{opt.size}. 帶入 8</span>
+                  <span className="text-[10px] font-form-code text-teal-100 font-normal">
+                    {cur ? `(現 ${cur.count})` : opt.code}
+                  </span>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setSuctionQuickBar(null)}
+              className="p-1.5 text-slate-400 hover:text-slate-700 rounded transition-colors"
+              title="關閉快捷列 (Esc)"
+              aria-label="關閉抽痰管快捷列"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================= SUCTION TUBE 12Fr / 14Fr SELECTION MODAL ================= */}
+      {suctionPrompt && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4 no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="suction-modal-title"
+          onClick={() => setSuctionPrompt(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-lg border border-slate-200 shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
+              <div>
+                <h2 id="suction-modal-title" className="text-sm font-bold text-slate-900">
+                  選取抽痰管尺寸
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                  {suctionPrompt.triggerCode} {suctionPrompt.triggerName} · {suctionPrompt.dayLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSuctionPrompt(null)}
+                className="p-1 text-slate-400 hover:text-slate-700 rounded transition-colors"
+                aria-label="關閉視窗"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-2.5">
+              <p className="text-xs text-slate-600">
+                選取後將自動以數字 <strong className="font-form-code text-slate-900">8</strong>{' '}
+                帶入對應抽痰包欄位：
+              </p>
+
+              {(
+                [
+                  {
+                    size: '12Fr' as const,
+                    rowId: 'c3-49',
+                    code: '210811YP',
+                    name: 'Suction Tube(包)12Fr抽痰包',
+                  },
+                  {
+                    size: '14Fr' as const,
+                    rowId: 'c3-50',
+                    code: '210812YP',
+                    name: 'Suction Tube(包)14Fr抽痰包',
+                  },
+                ] as const
+              ).map((opt) => {
+                const currentMark =
+                  activeBed.pages[suctionPrompt.pageKey].marks[
+                    `${opt.rowId}:${suctionPrompt.daySlot}`
+                  ];
+                return (
+                  <button
+                    key={opt.size}
+                    type="button"
+                    onClick={() => handleSelectSuctionTube(opt.size)}
+                    className="w-full text-left px-4 py-3 rounded-md border border-slate-200 hover:border-teal-600 hover:bg-teal-50/50 transition-colors flex items-center justify-between gap-3 group"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold text-slate-900 group-hover:text-teal-900">
+                          {opt.size}. 抽痰管
+                        </span>
+                        <span className="text-xs font-form-code text-slate-500">{opt.code}</span>
+                      </div>
+                      <div className="text-xs text-slate-500 mt-0.5 truncate">
+                        {opt.name}
+                        {currentMark ? `（目前已計：${currentMark.count}）` : ''}
+                      </div>
+                    </div>
+                    <span className="text-xs font-semibold font-form-code text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-1 rounded shrink-0">
+                      帶入 8
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSuctionPrompt(null)}
+                className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 transition-colors"
+              >
+                略過（暫不帶入）
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ================= PRINT OPTIONS MODAL ================= */}
       <PrintModal

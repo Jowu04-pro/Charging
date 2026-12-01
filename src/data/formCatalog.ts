@@ -1,4 +1,14 @@
-import { BillingCycleType, FormRowDefinition, PageDateInfo, PageSheetData, PrintCalibration } from '../types/billing';
+import {
+  BedRecurringRules,
+  BillingCycleType,
+  CellMark,
+  DaySlot,
+  FormRowDefinition,
+  PageDateInfo,
+  PageKey,
+  PageSheetData,
+  PrintCalibration,
+} from '../types/billing';
 
 /**
  * 衛生福利部臺南醫院 內科病房治療費用及衛材使用紀錄單 (115.08.50本 C01126)
@@ -30,7 +40,7 @@ export const COLUMN_1_ROWS: FormRowDefinition[] = [
   { id: 'c1-15', column: 1, kind: 'item', code: 'A207E3W6', name: '矽質尿管(18Fr)' },
 
   { id: 'c1-sec-iv', column: 1, kind: 'section', name: '靜    脈    注    射' },
-  { id: 'c1-16', column: 1, kind: 'item', code: '39004C-2', name: '大量液體點滴注射(住院)', hintType: 'check' },
+  { id: 'c1-16', column: 1, kind: 'item', code: '39004C-2', name: '大量液體點滴注射(住院)', hintType: 'tally' },
   { id: 'c1-17', column: 1, kind: 'item', code: 'I1', name: '靜脈留置針(插入)' },
   { id: 'c1-18', column: 1, kind: 'item', code: 'OPA', name: '人工血管注射' },
   { id: 'c1-19', column: 1, kind: 'item', code: '39010C', name: '藥物敏感反應試驗' },
@@ -448,4 +458,141 @@ export function getCycleDateInfo(cycleType: BillingCycleType, cycleStartDate: st
     },
     rangeLabel: `${formatMDWeekday(d1)} ～ ${formatMDWeekday(d3)}`,
   };
+}
+
+export function getCycleKey(cycleType: BillingCycleType, cycleStartDate: string): string {
+  return `${cycleType}:${cycleStartDate}`;
+}
+
+export function diffIsoDays(fromIso: string, toIso: string): number {
+  const [y1, m1, d1] = fromIso.split('-').map(Number);
+  const [y2, m2, d2] = toIso.split('-').map(Number);
+  const t1 = Date.UTC(y1, (m1 || 1) - 1, d1 || 1);
+  const t2 = Date.UTC(y2, (m2 || 1) - 1, d2 || 1);
+  return Math.round((t2 - t1) / 86400000);
+}
+
+export interface CycleDaySlotInfo {
+  pageKey: PageKey;
+  daySlot: DaySlot;
+  isoDate: string;
+  shortMD: string;
+  fullLabel: string;
+}
+
+export function getCycleDaySlots(
+  cycleType: BillingCycleType,
+  cycleStartDate: string
+): CycleDaySlotInfo[] {
+  const start = parseIsoDate(cycleStartDate);
+  const d0 = start;
+  const d1 = addDays(start, 1);
+  const d2 = addDays(start, 2);
+  const slots: CycleDaySlotInfo[] = [
+    {
+      pageKey: 'page1',
+      daySlot: 0,
+      isoDate: toIsoDate(d0),
+      shortMD: formatShortMD(d0),
+      fullLabel: formatMDWeekday(d0),
+    },
+    {
+      pageKey: 'page1',
+      daySlot: 1,
+      isoDate: toIsoDate(d1),
+      shortMD: formatShortMD(d1),
+      fullLabel: formatMDWeekday(d1),
+    },
+    {
+      pageKey: 'page2',
+      daySlot: 0,
+      isoDate: toIsoDate(d2),
+      shortMD: formatShortMD(d2),
+      fullLabel: formatMDWeekday(d2),
+    },
+  ];
+  if (cycleType === 'mon-thu') {
+    const d3 = addDays(start, 3);
+    slots.push({
+      pageKey: 'page2',
+      daySlot: 1,
+      isoDate: toIsoDate(d3),
+      shortMD: formatShortMD(d3),
+      fullLabel: formatMDWeekday(d3),
+    });
+  }
+  return slots;
+}
+
+/**
+ * Populate recurring auto-billing marks across both pages of a cycle.
+ * Only fills empty cells so manual overrides or counts are never overwritten.
+ */
+export function applyRecurringRulesToPages(
+  pages: Record<PageKey, PageSheetData>,
+  cycleType: BillingCycleType,
+  cycleStartDate: string,
+  rules?: BedRecurringRules,
+  options?: { onlyAfterIso?: string }
+): Record<PageKey, PageSheetData> {
+  if (!rules || (!rules.ivFluidStartDate && !rules.ivSetStartDate && !rules.ngFeedingStartDate)) {
+    return pages;
+  }
+
+  const nextPages: Record<PageKey, PageSheetData> = {
+    page1: { ...pages.page1, marks: { ...pages.page1.marks } },
+    page2: { ...pages.page2, marks: { ...pages.page2.marks } },
+  };
+
+  const slots = getCycleDaySlots(cycleType, cycleStartDate);
+
+  const setIfEmpty = (pageKey: PageKey, rowId: string, daySlot: DaySlot, mark: CellMark) => {
+    const key = `${rowId}:${daySlot}`;
+    if (!nextPages[pageKey].marks[key]) {
+      nextPages[pageKey].marks[key] = mark;
+    }
+  };
+
+  for (const slot of slots) {
+    if (options?.onlyAfterIso && diffIsoDays(options.onlyAfterIso, slot.isoDate) <= 0) {
+      continue;
+    }
+
+    // Rule 1: 39004C-2 (c1-16) every 3 days with tally
+    if (rules.ivFluidStartDate) {
+      const diff = diffIsoDays(rules.ivFluidStartDate, slot.isoDate);
+      if (diff >= 0 && diff % 3 === 0) {
+        setIfEmpty(slot.pageKey, 'c1-16', slot.daySlot, { type: 'tally', count: 1 });
+      }
+    }
+
+    // Rule 2: I1 (c1-17) + E30155PW (c1-26) + G301AUPW (c1-41) every 4 days with tally
+    if (rules.ivSetStartDate) {
+      const diff = diffIsoDays(rules.ivSetStartDate, slot.isoDate);
+      if (diff >= 0 && diff % 4 === 0) {
+        setIfEmpty(slot.pageKey, 'c1-17', slot.daySlot, { type: 'tally', count: 1 });
+        setIfEmpty(slot.pageKey, 'c1-26', slot.daySlot, { type: 'tally', count: 1 });
+        setIfEmpty(slot.pageKey, 'c1-41', slot.daySlot, { type: 'tally', count: 1 });
+      }
+    }
+
+    // Rule 3: 47018C (c2-15) daily from start date onward with check
+    if (rules.ngFeedingStartDate) {
+      const diff = diffIsoDays(rules.ngFeedingStartDate, slot.isoDate);
+      if (diff >= 0) {
+        setIfEmpty(slot.pageKey, 'c2-15', slot.daySlot, { type: 'check', count: 1 });
+      }
+    }
+  }
+
+  return nextPages;
+}
+
+/**
+ * Calculate the next due date (formatted M/D) strictly after `refIsoDate` for a periodic schedule.
+ */
+export function getNextDueShortMD(startIso: string, intervalDays: number, refIsoDate: string): string {
+  const diff = diffIsoDays(startIso, refIsoDate);
+  const steps = diff < 0 ? 0 : Math.floor(diff / intervalDays) + 1;
+  return formatShortMD(addDays(parseIsoDate(startIso), steps * intervalDays));
 }

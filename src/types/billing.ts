@@ -41,6 +41,15 @@ export interface PageSheetData {
   dateSerial: string;
 }
 
+export interface BedRecurringRules {
+  /** 39004C-2 大量液體點滴注射: ISO start date, auto-billed every 3 days (tally) */
+  ivFluidStartDate?: string;
+  /** I1 + E30155PW + G301AUPW: ISO start date, auto-billed every 4 days (tally) */
+  ivSetStartDate?: string;
+  /** 47018C 胃灌食(天): ISO start date, auto-checked daily onward (check) */
+  ngFeedingStartDate?: string;
+}
+
 export interface BedRecord {
   id: string;
   bedNumber: string;
@@ -49,6 +58,10 @@ export interface BedRecord {
   /** ISO date string (YYYY-MM-DD) for the start date of this cycle (Monday for mon-thu, Friday for fri-sun) */
   cycleStartDate: string;
   pages: Record<PageKey, PageSheetData>;
+  /** Optional recurring billing schedules active for this bed */
+  recurringRules?: BedRecurringRules;
+  /** Archived pages keyed by `${cycleType}:${cycleStartDate}` so switching cycles preserves data */
+  cycleArchive?: Record<string, Record<PageKey, PageSheetData>>;
   updatedAt: string;
 }
 
@@ -105,6 +118,7 @@ export interface PrintCalibration {
 
 export interface HistorySnapshot {
   bedId: string;
-  pageKey: PageKey;
-  pageData: PageSheetData;
+  pages: Record<PageKey, PageSheetData>;
+  recurringRules?: BedRecurringRules;
+  cycleArchive?: Record<string, Record<PageKey, PageSheetData>>;
 }
